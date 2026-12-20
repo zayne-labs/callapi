@@ -3,13 +3,14 @@ export { callApi, createFetchClient, createFetchClientWithContext } from "./crea
 export type { DedupeOptions } from "./dedupe";
 
 export type {
+	CallApiConfigForHooks,
+	CallApiExtraOptionsForHooks,
+	CallApiRequestOptionsForHooks,
 	ErrorContext,
 	Hooks,
 	HooksOrHooksArray,
 	RequestContext,
 	RequestStreamContext,
-	CallApiExtraOptionsForHooks,
-	CallApiRequestOptionsForHooks,
 	ResponseContext,
 	ResponseErrorContext,
 	ResponseStreamContext,
@@ -24,10 +25,10 @@ export type { CallApiPlugin, PluginHooks, PluginMiddlewares, PluginSetupContext 
 
 export type {
 	ContextTag,
-	MetaWithContextTag,
+	ExtraOptionsWithContextTag,
 	GetCallApiContext,
 	GetCallApiContextRequired,
-	ExtraOptionsWithContextTag,
+	MetaWithContextTag,
 } from "./types/callapi-context";
 
 export type {
@@ -56,11 +57,11 @@ export type {
 } from "./types/options-types";
 
 export type {
-	InferParamsFromRoute,
-	InferInitURL,
 	GetCurrentRouteSchemaKey,
 	InferAllMainRouteKeys,
 	InferAllMainRoutes,
+	InferInitURL,
+	InferParamsFromRoute,
 } from "./types/conditional-types";
 
 export type { DefaultCallApiContext, DefaultMetaObject } from "./types/default-types";

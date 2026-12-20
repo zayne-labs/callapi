@@ -70,7 +70,6 @@ test("Result types - enforce false error-data constraints", () => {
 		client<unknown, false, "all", DefaultCallApiContext, true>("/health", {
 			// @ts-expect-error -- false error data only supports the direct-data result
 			resultMode: "all",
-			// @ts-expect-error -- the invalid result mode makes this config impossible
 			throwOnError: true,
 		});
 

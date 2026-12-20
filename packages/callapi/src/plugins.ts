@@ -65,7 +65,7 @@ export type PluginMiddlewares<TCallApiContext extends CallApiContext = DefaultCa
 		>
 	>;
 
-export interface CallApiPlugin<TCallApiContext extends CallApiContext = DefaultCallApiContext> {
+export interface CallApiPlugin<in out TCallApiContext extends CallApiContext = DefaultCallApiContext> {
 	/**
 	 * A description for the plugin
 	 */

@@ -29,6 +29,8 @@ export type CallApiRequestOptionsForHooks = Omit<CallApiRequestOptions, "headers
 	headers: Partial<Record<"Authorization" | "Content-Type" | CommonRequestHeaders, string>>;
 };
 
+export type CallApiConfigForHooks = CallApiConfig;
+
 export type CallApiExtraOptionsForHooks<TCallApiContext extends CallApiContext = DefaultCallApiContext> =
 	Hooks & Omit<CallApiExtraOptions<TCallApiContext>, keyof Hooks> & Pick<RefetchFnOption, "refetch">;
 
@@ -206,7 +208,7 @@ export type RequestContext<
 	 * Contains configuration specific to this particular API call, which
 	 * can override or extend the base configuration.
 	 */
-	config: CallApiConfig;
+	config: CallApiConfigForHooks;
 
 	/**
 	 * Merged options combining base config, instance config, and default options.

@@ -396,17 +396,14 @@ export type InferRequiredExtraOptions<
 	& InferParamsOption<TSchema, TBaseSchemaRoutes, TCurrentRouteSchemaKey>
 	& InferQueryOption<TSchema>;
 
-export type ResultModeOption<TErrorData, TResultMode extends ResultModeType> =
-	TErrorData extends false ? { resultMode: "onlyData" }
-	: TErrorData extends false | undefined ? { resultMode?: "onlyData" }
-	: { resultMode?: TResultMode };
-
 export type ThrowOnErrorBoolean = boolean;
 
-export type ThrowOnErrorType<TErrorData, TThrowOnError extends ThrowOnErrorBoolean> =
-	TThrowOnError | ((context: ErrorContext<{ ErrorData: TErrorData }>) => TThrowOnError);
+export type ResultModeForErrorData<TErrorData, TResultMode extends ResultModeType> =
+	TErrorData extends false | undefined ? "onlyData" : TResultMode;
 
-export type ThrowOnErrorOption<TErrorData, TThrowOnError extends ThrowOnErrorBoolean> =
-	TErrorData extends false ? { throwOnError: true }
-	: TErrorData extends false | undefined ? { throwOnError?: true }
-	: { throwOnError?: ThrowOnErrorType<TErrorData, TThrowOnError> };
+export type ThrowOnErrorForErrorData<TErrorData, TThrowOnError extends ThrowOnErrorBoolean> =
+	TErrorData extends false | undefined ? true
+	:	TThrowOnError | ((context: ErrorContext<{ ErrorData: TErrorData }>) => TThrowOnError);
+
+export type RequiredResultExtraOptions<TErrorData> =
+	TErrorData extends false ? { resultMode: unknown; throwOnError: unknown } : unknown;

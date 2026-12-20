@@ -23,11 +23,11 @@ import type {
 	InferRequestOptions,
 	InferRequiredExtraOptions,
 	MethodUnion,
-	ResultModeOption,
+	RequiredResultExtraOptions,
+	ResultModeForErrorData,
 	SerializableObject,
 	ThrowOnErrorBoolean,
-	ThrowOnErrorOption,
-	ThrowOnErrorType,
+	ThrowOnErrorForErrorData,
 } from "./conditional-types";
 import type {
 	DefaultCallApiContext,
@@ -73,6 +73,11 @@ export type CallApiRequestOptions<TBody = Body> = {
 	// eslint-disable-next-line perfectionist/sort-intersection-types -- Allow
 } & Partial<OmitStrict<ModifiedRequestInit, "body" | "headers" | "method">>;
 
+type RequestOptionsWithoutSchemaKeys = Omit<
+	CallApiRequestOptions,
+	keyof InferRequestOptions<CallApiSchema, string>
+>;
+
 export type SharedExtraOptions<
 	TCallApiContext extends CallApiContext = DefaultCallApiContext,
 	TData = DefaultDataType,
@@ -86,10 +91,9 @@ export type SharedExtraOptions<
 	& HooksOrHooksArray<NoInferUnMasked<TCallApiContext>>
 	& Middlewares<NoInferUnMasked<TCallApiContext>>
 	& RefetchOptions
-	& ResultModeOption<TErrorData, TResultMode>
+	& RequiredResultExtraOptions<TErrorData>
 	& RetryOptions<TErrorData>
 	& Partial<TCallApiContext["InferredExtraOptions"]>
-	& ThrowOnErrorOption<TErrorData, TThrowOnError>
 	& URLOptions & {
 		/**
 		 * Automatically add an Authorization header value.
@@ -332,7 +336,7 @@ export type SharedExtraOptions<
 		 * @default "all"
 		 *
 		 */
-		resultMode?: TResultMode;
+		resultMode?: ResultModeForErrorData<TErrorData, TResultMode>;
 
 		/**
 		 * Controls whether errors are thrown as exceptions or returned in the result.
@@ -378,7 +382,7 @@ export type SharedExtraOptions<
 		 * }
 		 * ```
 		 */
-		throwOnError?: ThrowOnErrorType<TErrorData, TThrowOnError>;
+		throwOnError?: ThrowOnErrorForErrorData<TErrorData, TThrowOnError>;
 
 		/**
 		 * Request timeout in milliseconds. Request will be aborted if it takes longer.
@@ -681,7 +685,7 @@ export type CallApiConfig<
 	TBody
 >
 	& InferRequestOptions<TSchema, TInitURL, TBody>
-	& Omit<CallApiRequestOptions<TBody>, keyof InferRequestOptions<CallApiSchema, string>>;
+	& RequestOptionsWithoutSchemaKeys;
 
 export type CallApiParameters<
 	TData = DefaultDataType,

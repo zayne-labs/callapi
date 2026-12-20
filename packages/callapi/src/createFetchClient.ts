@@ -21,7 +21,7 @@ import {
 	type ResponseTypeType,
 	type ResultModeType,
 } from "./result";
-import { createRetryManager } from "./retry";
+import { createRetryManager, type CallApiLooseImpl } from "./retry";
 import type {
 	CallApiContext,
 	ResolveBaseCallApiContext,
@@ -291,8 +291,10 @@ export const createFetchClientWithContext = <
 				resolvedDedupeStrategy,
 			});
 
+			const callApiLoose = callApi as unknown as CallApiLooseImpl;
+
 			const { handleRefetch, refetch } = createRefetchManager({
-				callApi,
+				callApi: callApiLoose,
 				callApiArgs: { config, initURL },
 				options,
 				removeDedupeCacheEntry,
@@ -447,7 +449,7 @@ export const createFetchClientWithContext = <
 				} satisfies ExecuteHookInfo;
 
 				const { handleRetry } = createRetryManager({
-					callApi,
+					callApi: callApiLoose,
 					callApiArgs: { config, initURL },
 					error,
 					errorContext,

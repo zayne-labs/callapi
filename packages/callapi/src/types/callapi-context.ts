@@ -73,19 +73,16 @@ export type ResolveBaseCallApiContext<
 	TResultMode extends ResultModeType,
 	TMeta extends DefaultMetaObject,
 	TPluginArray extends readonly CallApiPlugin[],
-> = OverrideCallApiContext<
-	TCallApiContext,
-	{
-		Data: TData;
-		ErrorData: TErrorData;
-		InferredExtraOptions: InferPluginArrayExtraOptions<TPluginArray>
-			& TCallApiContext["InferredExtraOptions"];
-		Meta: InferMetaFromTag<TMeta, unknown>
-			& InferPluginArrayMetaFromTag<TPluginArray>
-			& TCallApiContext["Meta"];
-		ResultMode: TResultMode;
-	}
->;
+> = {
+	Data: TData;
+	ErrorData: TErrorData;
+	InferredExtraOptions: InferPluginArrayExtraOptions<TPluginArray>
+		& TCallApiContext["InferredExtraOptions"];
+	Meta: InferMetaFromTag<TMeta, unknown>
+		& InferPluginArrayMetaFromTag<TPluginArray>
+		& TCallApiContext["Meta"];
+	ResultMode: TResultMode;
+};
 
 export type ResolveCallApiContext<
 	TCallApiContext extends CallApiContext,
@@ -94,17 +91,14 @@ export type ResolveCallApiContext<
 	TResultMode extends ResultModeType,
 	TSchema extends CallApiSchema,
 	TPluginArray extends readonly CallApiPlugin[],
-> = OverrideCallApiContext<
-	TCallApiContext,
-	{
-		Data: TData;
-		ErrorData: TErrorData;
-		InferredExtraOptions: InferPluginArrayExtraOptions<TPluginArray>
-			& TCallApiContext["InferredExtraOptions"];
-		Meta: InferSchemaOutput<
-			TSchema["meta"],
-			InferPluginArrayMetaFromTag<TPluginArray> & TCallApiContext["Meta"]
-		>;
-		ResultMode: TResultMode;
-	}
->;
+> = {
+	Data: TData;
+	ErrorData: TErrorData;
+	InferredExtraOptions: InferPluginArrayExtraOptions<TPluginArray>
+		& TCallApiContext["InferredExtraOptions"];
+	Meta: InferSchemaOutput<
+		TSchema["meta"],
+		InferPluginArrayMetaFromTag<TPluginArray> & TCallApiContext["Meta"]
+	>;
+	ResultMode: TResultMode;
+};
