@@ -74,13 +74,12 @@ const { data } = await callApi("/api/logs", {
 
 ## Custom Deduplication Key
 
-The default `dedupeKey` is the full URL plus a stable hash of every serializable request value (method, headers and body) and extra option (such as `query`, `meta` and `timeout`). Two requests share a key only when all of those match.
+By default, two requests are duplicates when they send the same thing: the same full URL (including the query string), method, headers, body and `auth`. Options that don't change what's sent, such as `timeout`, `meta` and `schema`, are ignored.
 
-<Callout type="warn">
-	The hash uses `JSON.stringify`, so non-JSON values such as `FormData`, `Blob` and `Headers` instances
-	all hash to `{}`. Two uploads to the same URL with different `FormData` bodies get the same key and
-	would cancel each other under the default `"cancel"` strategy. Set a custom `dedupeKey` or use
-	`dedupeStrategy: "none"` for these requests.
+<Callout type="info">
+	Files and streams can't be compared, so requests with a `FormData`, `Blob`, `ArrayBuffer` or stream body
+	are never treated as duplicates. To dedupe an upload, give it your own `dedupeKey`. If `auth` uses
+	functions, they aren't compared either.
 </Callout>
 
 ### Static Key

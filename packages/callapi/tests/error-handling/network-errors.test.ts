@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { createFetchClient } from "../../src";
 import { expectErrorResult } from "../test-setup/assertions";
 import { callTestApi } from "../test-setup/callapi-setup";
 import { mockNetworkError, mockTimeoutError } from "../test-setup/common";
@@ -207,4 +208,31 @@ test("callTestApi handles SSL/TLS certificate errors", async () => {
 
 	expectErrorResult(result);
 	expect(result.error.message).toBe("UNABLE_TO_VERIFY_LEAF_SIGNATURE");
+});
+
+test("callTestApi keeps the original message when the caller cancels with their own signal", async () => {
+	const client = createFetchClient({
+		customFetchImpl: (_input, init) => Promise.reject(init?.signal?.reason as Error),
+	});
+
+	const signal = AbortSignal.abort(new DOMException("Left the page", "AbortError"));
+
+	const result = await client("https://api.example.com/users", { signal });
+
+	expect(result.error?.name).toBe("AbortError");
+	expect(result.error?.message).toBe("Left the page");
+});
+
+test("callTestApi returns network errors when DOMException does not exist", async () => {
+	vi.stubGlobal("DOMException", undefined);
+
+	const client = createFetchClient({
+		customFetchImpl: () => Promise.reject(new TypeError("Network request failed")),
+	});
+
+	const result = await client("https://api.example.com/users");
+
+	vi.unstubAllGlobals();
+
+	expect(result.error?.message).toBe("Network request failed");
 });

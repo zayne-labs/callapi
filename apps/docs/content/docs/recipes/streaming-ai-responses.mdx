@@ -1,0 +1,49 @@
+---
+title: Streaming AI Responses
+description: Read server-sent events from AI chat APIs and other streaming endpoints
+---
+
+AI APIs and other realtime endpoints often stream their responses as server-sent events (`text/event-stream`). The browser's built-in `EventSource` can't send a POST body or custom headers, so the usual approach is to fetch the stream yourself and parse it with [`eventsource-parser`](https://github.com/rexxars/eventsource-parser):
+
+```package-install
+eventsource-parser
+```
+
+Request the body with `responseType: "stream"`, then pipe it through a text decoder and the parser. Each event you read has a `data` string, plus `event` and `id` when the server sends them:
+
+```ts title="ai-streaming.ts"
+import { callApi } from "@zayne-labs/callapi";
+import { EventSourceParserStream } from "eventsource-parser/stream";
+
+type ChatChunk = { choices: Array<{ delta: { content?: string } }> };
+
+const { data: stream, error } = await callApi("https://api.example.com/v1/chat/completions", {
+	method: "POST",
+	body: { messages: [{ content: "Tell me a story", role: "user" }], stream: true },
+	responseType: "stream",
+});
+
+if (error) {
+	throw error.originalError;
+}
+
+const events = stream
+	.pipeThrough(new TextDecoderStream())
+	.pipeThrough(new EventSourceParserStream())
+	.getReader();
+
+let reply = "";
+
+while (true) {
+	const { done, value: event } = await events.read();
+
+	if (done || event.data === "[DONE]") break;
+
+	const chunk = JSON.parse(event.data) as ChatChunk;
+
+	reply += chunk.choices[0]?.delta.content ?? "";
+}
+
+// Stops the download if you finished early
+await events.cancel();
+```

@@ -1,0 +1,179 @@
+---
+title: CallApi v2
+description: Simpler middlewares, four new plugins, and a request can now change what it inherits from the base config.
+author: Ryan Zayne
+date: 2026-12-23
+---
+
+CallApi v2 changes how you wrap requests. Middlewares are now plain functions that call `next()`, and a single request can add to, reorder or drop the ones on your base config.
+
+If you don't use `fetchMiddleware`, upgrading should take a few minutes. Go straight to [Upgrading from v1](#upgrading-from-v1).
+
+## Simpler middlewares
+
+In v1, a middleware was a function that returned another function. Now it's one function in an array:
+
+```ts title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	middlewares: [
+		async ({ input, next }) => {
+			const startTime = Date.now();
+			const response = await next();
+
+			console.log(`${input} took ${Date.now() - startTime}ms`);
+
+			return response;
+		},
+	],
+});
+```
+
+`next()` runs the rest of the chain. To change the request on the way, pass only what's different, such as `next({ init: { cache: "no-store" } })`. You can also pass a different `fetch` for one request without skipping your other middlewares, which wasn't possible before.
+
+The shape is the same on the base config, on a request and in a plugin.
+
+## Requests can drop base middlewares
+
+In v1, a base middleware ran on every request and there was no way out. Now `middlewares` on a request works like `plugins`: an array replaces the base ones, and a function lets you build on them.
+
+```ts title="api.ts"
+// Keep the base middlewares and add one
+await callApi("/users", {
+	middlewares: ({ baseMiddlewares }) => [skipCache, ...baseMiddlewares],
+});
+
+// Run without any base middlewares
+await callApi("/health", { middlewares: [] });
+```
+
+## Middlewares with their own options
+
+A middleware can now add a typed option to your client. Define it with `defineMiddlewareWithContext`, and the option is available wherever the middleware is used. See [Adding Options](/docs/middlewares#adding-options).
+
+## New plugins
+
+The plugins package used to contain only the logger. It now has four more:
+
+- [Auth](/docs/plugins/auth): attaches the token, and refreshes the session after a `401`
+- [Notify](/docs/plugins/notify): shows errors and successes through your toast library
+- [Cache](/docs/plugins/cache): caches responses, with support for serving stale data while refreshing
+- [Upload Progress](/docs/plugins/upload-progress): tracks upload progress in every browser
+
+Each one has its own import path, so you only load the ones you use.
+
+## Smaller improvements
+
+- **Stream progress:** `onRequestStream` and `onResponseStream` events now include `speed` and `remainingTime`. See [Stream Events](/docs/hooks#stream-events).
+- **Refetching:** `refetch()` returns an object with `willRefetch`, `refetchCount` and `maxAttempts`, so a hook can tell whether the request will run again. See [Manual Refetching](/docs/hooks#manual-refetching).
+- **Recursive schemas:** a schema that refers to itself no longer makes every request fail.
+- **Aborted requests:** the error keeps your own abort message. The message about duplicate requests only appears when dedupe canceled the request.
+- **Debug mode:** `debugMode` now controls every message CallApi logs, and each one names the request it is about. Relative URLs only log a warning on the server, where they fail. See [Debug Mode](/docs/advanced-options#debug-mode).
+- **OpenAPI:** a new recipe helps you [write a schema from an OpenAPI spec](/docs/recipes/openapi-schema) with an AI model.
+
+## Upgrading from v1
+
+### Middlewares
+
+`fetchMiddleware` is now `middlewares`, an array of functions that call `next()`. It has the same shape on the base config, requests and plugins.
+
+<Tabs items={["v1", "v2"]}>
+<Tab value="v1">
+
+```ts
+const callApi = createFetchClient({
+	fetchMiddleware: (ctx) => async (input, init) => {
+		const response = await ctx.fetchImpl(input, init);
+
+		console.log(response.status);
+
+		return response;
+	},
+});
+```
+
+</Tab>
+<Tab value="v2">
+
+```ts
+const callApi = createFetchClient({
+	middlewares: [
+		async ({ next }) => {
+			const response = await next();
+
+			console.log(response.status);
+
+			return response;
+		},
+	],
+});
+```
+
+</Tab>
+</Tabs>
+
+| v1                                            | v2                                    |
+| --------------------------------------------- | ------------------------------------- |
+| `fetchMiddleware: fn`                         | `middlewares: [fn]`                   |
+| Plugin `middlewares: { fetchMiddleware: fn }` | Plugin `middlewares: [fn]`            |
+| `(ctx) => async (input, init) => {}`          | `async ({ input, init, next }) => {}` |
+| `ctx.fetchImpl(input, init)`                  | `next()`                              |
+| `ctx.fetchImpl(input, { ...init, headers })`  | `next({ init: { headers } })`         |
+| `Middlewares["fetchMiddleware"]` type         | `Middleware` type                     |
+
+<Callout type="warning">
+	In v1, a request's middleware was added to the base one. In v2, an array on a request **replaces** the
+	base middlewares. To keep them, pass a function: `middlewares: ({ baseMiddlewares }) => [mine,
+	...baseMiddlewares]`.
+</Callout>
+
+See [Middlewares](/docs/middlewares) for everything they can do.
+
+### Function base configs
+
+`createFetchClient` now only takes an object, and `skipAutoMergeFor` is gone. What to use instead depends on what your function did:
+
+| What the function did                 | v2                                                           |
+| ------------------------------------- | ------------------------------------------------------------ |
+| Added defaults inside a nested `meta` | Add them in a plugin's `setup`                               |
+| Changed the config for some requests  | Change it in a plugin's `setup`, or create a separate client |
+| Read a value that changes over time   | Use a function for `auth`, or set it in the `onRequest` hook |
+
+For example, this plugin adds default toast settings that a request can still override:
+
+```ts
+import type { GetCallApiContext } from "@zayne-labs/callapi";
+import { definePluginWithContext } from "@zayne-labs/callapi/utils";
+
+type ToastContext = GetCallApiContext<{ Meta: { toast?: { error?: boolean } } }>;
+
+const toastDefaultsPlugin = definePluginWithContext<ToastContext>()({
+	id: "toast-defaults",
+	name: "Toast Defaults",
+
+	setup: ({ options }) => ({
+		options: {
+			...options,
+			meta: {
+				...options.meta,
+				toast: { error: true, ...options.meta?.toast },
+			},
+		},
+	}),
+});
+```
+
+See [Plugins](/docs/plugins) for more on `setup`.
+
+### Other changes
+
+- **Plugins package:** `@zayne-labs/callapi-plugins` no longer has a root import. Import each plugin from its own path, for example `import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger"`.
+- **Logger settings:** a specific `enabled` setting now wins over a general one. With `{ onError: true, onValidationError: false }`, validation errors are no longer logged. In v1 the `false` was ignored.
+- **Empty responses:** a `204`, or any other response without a body, now gives `data: null`. In v1 it gave a `SyntaxError` with the default JSON parsing.
+- **SVG and XHTML responses:** without a `responseType`, these now give you text. In v1 they gave a `Blob`. Set `responseType: "blob"` if you want that back.
+- **`toFormData`:** `undefined` values are now left out. In v1 they were sent as the text `"undefined"`. `null` is still sent as `"null"`.
+- **Duplicate requests:** the default `dedupeKey` now only looks at what's sent. Requests that differ only in options like `timeout` or `meta` now count as duplicates, and different file uploads to the same URL no longer cancel each other. Set your own `dedupeKey` if you need the old behavior.
+- **Repeated middlewares:** listing the same function twice now runs it twice. In v1 it ran once.
+- **Types:** `Middlewares` and `FetchMiddlewareContext` are gone. Use `Middleware` and `MiddlewareContext`. `InstanceContext` is gone too.

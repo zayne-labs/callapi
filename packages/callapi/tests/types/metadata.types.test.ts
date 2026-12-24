@@ -80,23 +80,17 @@ test("context metadata combines with plugins before global fallback", () => {
 	expectTypeOf(invalid).toBeFunction();
 });
 
-test("extracted, callback, and spread configurations retain metadata", () => {
+test("extracted and spread configurations retain metadata", () => {
 	const base = defineBaseConfig({
 		meta: metaHelper<AuthMeta>(),
 		plugins: [toastPlugin],
 	});
 	const client = createFetchClient({ ...base });
-	const callback = createFetchClient(defineBaseConfig(() => ({ ...base })));
 	const request = () =>
 		client("/users", {
 			meta: { auth: { skipRedirect: true }, toast: { success: false } },
 		});
-	const callbackRequest = () =>
-		callback("/users", {
-			meta: { auth: { skipRedirect: true }, toast: { success: true } },
-		});
 	expectTypeOf(request).toBeFunction();
-	expectTypeOf(callbackRequest).toBeFunction();
 });
 
 test("plugin context is local but its metadata composes per scope", () => {

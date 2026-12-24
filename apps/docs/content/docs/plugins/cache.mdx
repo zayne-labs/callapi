@@ -1,0 +1,127 @@
+---
+title: Cache
+description: Cache responses in memory or localStorage, with stale-while-revalidate
+---
+
+The cache plugin is a [middleware](/docs/middlewares) that wraps the fetch call, so cached requests still run through your hooks, validation and result handling as usual.
+
+## Installation
+
+```package-install
+@zayne-labs/callapi-plugins @zayne-labs/callapi
+```
+
+## Quick Start
+
+```ts title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { cachePlugin } from "@zayne-labs/callapi-plugins/cache";
+
+export const callMainApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [cachePlugin({ maxAge: 30_000, policy: "stale-while-revalidate" })],
+});
+
+// == Override the policy for one request
+await callMainApi("/users/me", { meta: { cache: { policy: "no-cache" } } });
+```
+
+By default only successful `GET` responses are cached.
+
+Only text and JSON responses can be cached. Files and event streams always come from the network.
+
+## Cache Key
+
+Requests with the same key share a cached response. The default key is made of the method, the full URL, the body when it's text, and a hash of the `Authorization` and `Cookie` headers. Requests with a file or stream body are never cached.
+
+The hash needs `crypto.subtle`, which isn't available on plain `http` pages (except `localhost`) or in React Native. There, requests with those headers aren't cached unless you set your own key.
+
+Set your own key with `getCacheKey`, or return `undefined` to skip the cache for a request:
+
+```ts
+cachePlugin({
+	getCacheKey: (input) => {
+		const url = input.toString();
+
+		return url.includes("/live/") ? undefined : url;
+	},
+});
+```
+
+<Callout type="warn">
+	Browsers don't let code read the cookies they send. If your app signs in with cookies, clear the store
+	on sign-out, or add the user to the key with `getCacheKey`. Do the same if you identify users with a
+	header other than `Authorization` or `Cookie`.
+</Callout>
+
+## Policies
+
+| Policy                   | Behavior                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `cache-first` (default)  | Serve the cached response while it is fresh (`maxAge`), otherwise fetch and cache                |
+| `stale-while-revalidate` | Also serve a stale response (up to `staleMaxAge` past `maxAge`) and refetch it in the background |
+| `no-cache`               | Always fetch, but update the cache                                                               |
+| `no-store`               | Bypass the cache entirely                                                                        |
+
+Only one background refetch runs per key at a time. It keeps going even if the request that started it is canceled.
+
+## Stores
+
+The default store keeps up to 500 responses in memory and removes the least recently used one when it's full. Change the limit with `createMemoryCacheStore({ maxEntries: 100 })`.
+
+Use `createLocalStorageCacheStore` to keep them after a page reload. It uses memory instead where `localStorage` isn't available, such as on a server.
+
+```ts
+import { cachePlugin, createLocalStorageCacheStore } from "@zayne-labs/callapi-plugins/cache";
+
+const store = createLocalStorageCacheStore({ prefix: "my-app-cache:" });
+
+const plugin = cachePlugin({ store });
+
+// == Remove every response saved with this store's prefix
+await store.clear();
+```
+
+### Custom Stores
+
+For anything else, such as IndexedDB or Redis, use `defineCacheStore`. A store only needs `get` and `set`, and both can be async:
+
+```ts
+import { cachePlugin, defineCacheStore, type CacheEntry } from "@zayne-labs/callapi-plugins/cache";
+
+const redisStore = defineCacheStore({
+	get: async (key) => {
+		const entry = await redis.get(key);
+
+		return entry ? (JSON.parse(entry) as CacheEntry) : null;
+	},
+
+	set: async (key, entry) => {
+		await redis.set(key, JSON.stringify(entry), { EX: 3600 });
+	},
+});
+
+const plugin = cachePlugin({ store: redisStore });
+```
+
+Entries are plain objects, so they can be saved as JSON. The plugin checks how old an entry is, so `get` doesn't have to.
+
+You can also add `delete` and `clear`. The plugin never calls them, but your own code can, for example to clear the cache on sign-out.
+
+To remove a single response with `store.delete(key)`, set your own `getCacheKey` so you know its key.
+
+A store that fails, for example because `localStorage` is full, never fails the request. The response just isn't cached.
+
+## Options
+
+All options can be overridden per request under `meta.cache`.
+
+| Option        | Type                                                                    | Default                     |
+| ------------- | ----------------------------------------------------------------------- | --------------------------- |
+| `policy`      | `"cache-first" \| "stale-while-revalidate" \| "no-cache" \| "no-store"` | `"cache-first"`             |
+| `maxAge`      | `number` (ms)                                                           | `60_000`                    |
+| `staleMaxAge` | `number` (ms)                                                           | `Infinity`                  |
+| `methods`     | `string[]`                                                              | `["GET"]`                   |
+| `shouldCache` | `(response) => boolean`                                                 | `response.ok`               |
+| `getCacheKey` | `(input, init) => Awaitable<string \| undefined>`                       | see [Cache Key](#cache-key) |
+| `store`       | `CacheStore`                                                            | in-memory store             |

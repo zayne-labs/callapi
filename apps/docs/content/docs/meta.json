@@ -20,8 +20,9 @@
 		"validation",
 		"hooks",
 		"middlewares",
-		"plugins",
 		"advanced-options",
+		"plugins",
+		"recipes",
 
 		"---Utilities---",
 		"...utilities",

@@ -1,0 +1,24 @@
+---
+title: Limiting Concurrent Requests
+description: Cap how many requests run at once
+---
+
+Use [`p-limit`](https://github.com/sindresorhus/p-limit) in a middleware to run only a few requests at a time. The rest wait their turn:
+
+```ts title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import pLimit from "p-limit";
+
+const limit = pLimit(4);
+
+export const callMainApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	middlewares: [({ next }) => limit(() => next())],
+});
+```
+
+Clients that share the same `limit` share the cap.
+
+<Callout type="info">
+	A request's `timeout` also counts the time it spends waiting, so allow for that if you set one.
+</Callout>

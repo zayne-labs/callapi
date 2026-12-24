@@ -12,8 +12,9 @@ export default zayne({
 				// == Read by `<auto-type-table path="../../lib/callapi-options.ts" />` in the MDX docs, not imported
 				entry: ["lib/callapi-options.ts"],
 
-				// == Fumadocs asks for it alongside the `fumadocs-ui` -> `@fumadocs/base-ui` alias
-				ignoreDependencies: ["@base-ui/react"],
+				// == Fumadocs asks for `@base-ui/react` alongside the `fumadocs-ui` -> `@fumadocs/base-ui` alias.
+				// == Netlify installs its own plugin
+				ignoreDependencies: ["@base-ui/react", "@netlify/plugin-nextjs"],
 
 				// == `fumadocs-mdx/macro` reads the exported `docs` collection
 				ignoreIssues: { "lib/source/index.ts": ["exports"] },
@@ -30,7 +31,7 @@ export default zayne({
 
 			"packages/callapi-plugins": {
 				// == Test helpers are only imported by tests, so they're left out of production mode
-				project: ["**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}!", "!tests/**!"],
+				project: ["**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}!", "!tests/**!", "!src/**/*.test.ts!"],
 			},
 		},
 	},

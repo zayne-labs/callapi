@@ -148,7 +148,7 @@ const api = createFetchClient({
 
 ### Plugins
 
-Extend functionality with setup, hooks, and middleware.
+Extend functionality with setup, hooks, and middleware. There are [official plugins](https://zayne-labs-callapi.vercel.app/docs/plugins) for auth, caching, notifications, logging and upload progress, or you can write your own:
 
 ```ts
 import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
@@ -176,16 +176,16 @@ const metricsPlugin = definePluginWithContext<MetricsContext>()({
 		},
 	},
 
-	middlewares: {
-		fetchMiddleware: (ctx) => async (input, init) => {
+	middlewares: [
+		async ({ input, next }) => {
 			console.info("→", input);
 
-			const response = await ctx.fetchImpl(input, init);
+			const response = await next();
 
 			console.info("←", response.status);
 			return response;
 		},
-	},
+	],
 });
 
 const api = createFetchClient({

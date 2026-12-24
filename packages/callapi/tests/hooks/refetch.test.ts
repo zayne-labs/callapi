@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { RefetchFn } from "../../src/refetch";
+import type { RefetchFn, RefetchResult } from "../../src/refetch";
 import { callTestApi, createTestFetchClient } from "../test-setup/callapi-setup";
 import { createCallTracker, mockNetworkError } from "../test-setup/common";
 import {
@@ -14,7 +14,7 @@ test("Refetch - refetch function is available in all error hooks", async () => {
 	using ignoredMockFetch = createFetchMock();
 
 	// Test onResponseError
-	mockFetchError({ error: "Server error" }, 500);
+	mockFetchError({ error: "Server error" }, { status: 500 });
 	let refetchFn: RefetchFn | undefined;
 	await callTestApi("/test", {
 		onResponseError: (context) => {
@@ -60,7 +60,7 @@ test("Refetch - calling refetch retries the same request", async () => {
 	const tracker = createCallTracker();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	const result = await callTestApi("/test", {
@@ -81,7 +81,7 @@ test("Refetch - multiple refetch calls only trigger one refetch", async () => {
 	using mockFetch = createFetchMock();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	const result = await callTestApi("/test", {
@@ -144,8 +144,8 @@ test("Refetch - returns error if refetch also fails", async () => {
 	using mockFetch = createFetchMock();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, 500))
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 2" }, 503));
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, { status: 500 }))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 2" }, { status: 503 }));
 
 	let refetchCount = 0;
 
@@ -171,7 +171,7 @@ test("Refetch - triggers hooks correctly on refetch", async () => {
 	const tracker = createCallTracker();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	await callTestApi("/test", {
@@ -197,7 +197,7 @@ test("Refetch - does not trigger onRetry hook", async () => {
 	const tracker = createCallTracker();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	await callTestApi("/test", {
@@ -217,7 +217,7 @@ test("Refetch - clears dedupe cache before refetch (defer strategy)", async () =
 	using mockFetch = createFetchMock();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	const client = createTestFetchClient({
@@ -244,8 +244,8 @@ test("Refetch - does not interfere with retry logic", async () => {
 	const tracker = createCallTracker();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, 500))
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 2" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, { status: 500 }))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 2" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	const result = await callTestApi("/test", {
@@ -274,7 +274,7 @@ test("Refetch Edge cases - refetch works with throwOnError option", async () => 
 	using mockFetch = createFetchMock();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	let didRefetch = false;
@@ -298,8 +298,8 @@ test("Refetch Edge cases - refetch can be called from onRetry hook", async () =>
 	const tracker = createCallTracker();
 
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, 500))
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 2" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 1" }, { status: 500 }))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Error 2" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	const result = await callTestApi("/test", {
@@ -356,7 +356,7 @@ test("Refetch Edge cases - refetch can be called from onSuccess hook", async () 
 test("Refetch limit - stops an unconditional refetch loop after one refetch by default", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, 401));
+	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, { status: 401 }));
 
 	const result = await callTestApi("/test", {
 		onResponseError: ({ options, response }) => {
@@ -374,7 +374,7 @@ test("Refetch limit - stops an unconditional refetch loop after one refetch by d
 test("Refetch limit - refetchAttempts option raises the limit", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, 401));
+	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, { status: 401 }));
 
 	await callTestApi("/test", {
 		onResponseError: ({ options }) => options.refetch(),
@@ -387,7 +387,7 @@ test("Refetch limit - refetchAttempts option raises the limit", async () => {
 test("Refetch limit - refetch({ maxAttempts }) takes priority over refetchAttempts", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, 401));
+	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, { status: 401 }));
 
 	await callTestApi("/test", {
 		onResponseError: ({ options }) => options.refetch({ maxAttempts: 2 }),
@@ -395,4 +395,43 @@ test("Refetch limit - refetch({ maxAttempts }) takes priority over refetchAttemp
 	});
 
 	expect(mockFetch).toHaveBeenCalledTimes(3);
+});
+
+test("Refetch limit - refetch() returns the attempts used and whether the refetch will run", async () => {
+	using mockFetch = createFetchMock();
+
+	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, { status: 401 }));
+
+	const refetchResults: RefetchResult[] = [];
+
+	await callTestApi("/test", {
+		onResponseError: ({ options }) => {
+			refetchResults.push(options.refetch());
+		},
+		resultMode: "all",
+	});
+
+	expect(refetchResults).toEqual([
+		{ maxAttempts: 1, refetchCount: 0, willRefetch: true },
+		{ maxAttempts: 1, refetchCount: 1, willRefetch: false },
+	]);
+	expect(mockFetch).toHaveBeenCalledTimes(2);
+});
+
+test("Refetch limit - a scheduled refetch does not run when the hook then throws", async () => {
+	using mockFetch = createFetchMock();
+
+	mockFetch.mockImplementation(() => createMockErrorResponse({ error: "Unauthorized" }, { status: 401 }));
+
+	const result = await callTestApi("/test", {
+		onResponseError: async ({ options }) => {
+			options.refetch();
+			await Promise.resolve();
+			throw new Error("Refresh failed");
+		},
+		resultMode: "all",
+	});
+
+	expect(mockFetch).toHaveBeenCalledTimes(1);
+	expect(result.error?.message).toBe("Refresh failed");
 });

@@ -6,7 +6,6 @@ import { tv, type VariantProps } from "tailwind-variants";
 import { Slot } from "@/components/common";
 import { cnMerge } from "@/lib/utils/cn";
 
-// eslint-disable-next-line react-refresh/only-export-components -- It's fine
 export const buttonVariants = tv({
 	base: `inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors
 	duration-100 focus-visible:ring-2 focus-visible:ring-fd-ring focus-visible:outline-none

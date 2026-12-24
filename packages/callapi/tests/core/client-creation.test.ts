@@ -128,41 +128,6 @@ test("createFetchClient allows instance config to override base config", async (
 	expect(headers).toEqual(expect.objectContaining({ "Content-Type": "application/xml" }));
 });
 
-test("createFetchClient handles skipAutoMergeFor option correctly", async () => {
-	using mockFetch = createFetchMock();
-	mockFetch.mockResolvedValue(createMockResponse(mockUser));
-
-	const client = createFetchClient({
-		baseURL: "https://api.example.com",
-		headers: {
-			"X-Base-Header": "base-value",
-		},
-		skipAutoMergeFor: "request",
-	});
-
-	await client("/users/1", {
-		headers: {
-			"X-Instance-Header": "instance-value",
-		},
-	});
-
-	// Check that the call was made with the correct URL
-	expect(mockFetch).toHaveBeenCalledWith(
-		"https://api.example.com/users/1",
-		expect.objectContaining({
-			method: "GET",
-		})
-	);
-
-	// Check the actual headers behavior based on skipAutoMergeFor
-	const callArgs = mockFetch.mock.calls[0]?.[1] as RequestInit;
-	const headers = callArgs.headers as Record<string, string>;
-
-	// The actual behavior depends on the implementation
-	// This test verifies the call was made successfully
-	expect(headers).toBeDefined();
-});
-
 test("createFetchClient executes plugin hooks when making requests", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
@@ -309,30 +274,4 @@ test("createFetchClient merges extraFetchOptions from base and instance config w
 			mode: "no-cors",
 		})
 	);
-});
-
-test("createFetchClient respects skipAutoMergeFor with extraFetchOptions", async () => {
-	using mockFetch = createFetchMock();
-	mockFetch.mockResolvedValue(createMockResponse(mockUser));
-
-	const client = createFetchClient({
-		baseURL: "https://api.example.com",
-		extraFetchOptions: {
-			credentials: "include",
-			mode: "cors",
-		},
-		skipAutoMergeFor: "request",
-	});
-
-	await client("/users/1", {
-		extraFetchOptions: {
-			referrerPolicy: "no-referrer",
-		},
-	});
-
-	const callArgs = mockFetch.mock.calls[0]?.[1] as RequestInit;
-
-	expect(callArgs.credentials).toBe("include");
-	expect(callArgs.mode).toBe("cors");
-	expect(callArgs.referrerPolicy).toBeUndefined();
 });

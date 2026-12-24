@@ -1,6 +1,3 @@
-import type { HooksOrHooksArray } from "../../src";
-import { defineBaseConfig, definePlugin } from "../../src/utils/external";
-
 // Mock user data
 export const mockUser = {
 	active: true,
@@ -63,45 +60,3 @@ export const mockCustomAuth = {
 	prefix: "Custom",
 	value: "custom-auth-value",
 } as const;
-
-// Mock configuration objects
-export const mockBaseConfig = defineBaseConfig({
-	baseURL: "https://api.example.com",
-	headers: {
-		Accept: "application/json",
-		"Content-Type": "application/json",
-	},
-	timeout: 5000,
-});
-
-// Mock plugin for testing
-export const mockPlugin = definePlugin({
-	hooks: {
-		onRequest: (context) => {
-			context.request.headers["X-Test-Plugin"] = "true";
-		},
-		onResponse: (context) => {
-			// Add a custom meta to track plugin execution instead of mutating context
-			context.options.meta && (context.options.meta.pluginExecuted = true);
-		},
-	},
-	id: "test-plugin",
-	name: "Test Plugin",
-});
-
-// Mock hook execution tracking
-const mockHookTracker = {
-	onError: [],
-	onRequest: [],
-	onRequestStream: [],
-	onResponse: [],
-	onResponseStream: [],
-	onRetry: [],
-} satisfies HooksOrHooksArray;
-
-// Helper to reset mock hook tracker
-export function resetMockHookTracker() {
-	for (const key of Object.keys(mockHookTracker)) {
-		mockHookTracker[key as keyof typeof mockHookTracker].length = 0;
-	}
-}

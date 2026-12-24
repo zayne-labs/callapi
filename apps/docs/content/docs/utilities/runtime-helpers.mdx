@@ -26,7 +26,7 @@ export const apiSchema = defineSchema({
 		data: z.object({
 			id: z.number(),
 			name: z.string(),
-			email: z.string().email(),
+			email: z.email(),
 		}),
 		params: z.object({
 			id: z.number(),
@@ -34,6 +34,58 @@ export const apiSchema = defineSchema({
 	},
 });
 ```
+
+### defineSchemaRoutes
+
+Use this to split a large schema into groups, then spread them into one `defineSchema` call. Its second argument is the [schema config](/docs/validation#callapischemaconfig):
+
+```ts twoslash title="api-schema.ts"
+import { defineSchema, defineSchemaRoutes } from "@zayne-labs/callapi/utils";
+import { z } from "zod";
+
+const userRoutes = defineSchemaRoutes({
+	"@get/users/:id": { data: z.object({ name: z.string() }) },
+});
+
+const postRoutes = defineSchemaRoutes({
+	"@get/posts": { data: z.array(z.object({ title: z.string() })) },
+});
+
+export const apiSchema = defineSchema({ ...userRoutes, ...postRoutes }, { strict: true });
+```
+
+There are smaller helpers for the other parts of a schema:
+
+- `defineFallbackRouteSchema(schema)`: the routes object for the [fallback route](/docs/validation#fallback-route-schema)
+- `defineMainSchema(schema)`: the schema for a single request
+- `defineSchemaConfig(config)`: the schema config on its own
+
+### defineBaseConfig and defineInstanceConfig
+
+Use these to write a config outside the call that uses it, while keeping its exact types. `defineBaseConfig` is for `createFetchClient`, and `defineInstanceConfig` is for a single request:
+
+```ts twoslash title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { defineBaseConfig, defineInstanceConfig } from "@zayne-labs/callapi/utils";
+
+const baseConfig = defineBaseConfig({
+	baseURL: "https://api.example.com",
+	timeout: 10_000,
+});
+
+const reportConfig = defineInstanceConfig({
+	retryAttempts: 3,
+	timeout: 60_000,
+});
+
+const callApi = createFetchClient(baseConfig);
+
+await callApi("/reports", reportConfig);
+```
+
+### defineMiddleware and defineMiddlewareWithContext
+
+`defineMiddleware` types a [middleware](/docs/middlewares) that you write outside a config. Use `defineMiddlewareWithContext` when it [adds its own option](/docs/middlewares#adding-options).
 
 ### definePluginWithContext
 
@@ -76,6 +128,8 @@ const formData = toFormData({
 	tags: ["javascript", "typescript"], // Arrays become multiple entries
 	avatar: fileBlob, // Files and blobs handled correctly
 	settings: { theme: "dark" }, // Objects are JSON stringified
+	coverPhoto: undefined, // Undefined values are left out
+	middleName: null, // Null is sent as the text "null"
 });
 ```
 
@@ -93,6 +147,21 @@ const query = toQueryString({
 	active: null, // Null/undefined values are skipped
 });
 // Result: "page=1&tags=js&tags=ts&search=javascript"
+```
+
+### toSearchParams
+
+Same as `toQueryString`, but returns a `URLSearchParams` object.
+
+### objectifyHeaders
+
+Turns any headers value into a plain object:
+
+```ts twoslash title="headers.ts"
+import { objectifyHeaders } from "@zayne-labs/callapi/utils";
+
+const headers = objectifyHeaders(new Headers({ "X-Request-Id": "123" }));
+// Result: { "x-request-id": "123" }
 ```
 
 ## Error Handling Utilities

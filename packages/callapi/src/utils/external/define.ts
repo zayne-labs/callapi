@@ -1,8 +1,10 @@
 import { fallBackRouteSchemaKey } from "../../constants";
+import type { Middleware } from "../../middlewares";
 import type { CallApiPlugin } from "../../plugins";
 import type { CallApiContext, ContextTag } from "../../types/callapi-context";
+import type { DefaultCallApiContext } from "../../types/default-types";
 import type { BaseCallApiConfig, CallApiConfig } from "../../types/options-types";
-import type { AnyFunction, NonNullableUnknown, Satisfies, Writeable } from "../../types/type-helpers";
+import type { NonNullableUnknown, Satisfies, Writeable } from "../../types/type-helpers";
 import type {
 	BaseCallApiSchemaAndConfig,
 	BaseCallApiSchemaRoutes,
@@ -53,23 +55,19 @@ export const definePluginWithContext = <
 export const definePlugin = <const TPlugin extends CallApiPlugin<NonNullableUnknown>>(plugin: TPlugin) =>
 	plugin as Writeable<TPlugin, "deep">;
 
-type BaseConfigObject = Exclude<BaseCallApiConfig, AnyFunction>;
-
-type BaseConfigFn = Extract<BaseCallApiConfig, AnyFunction>;
-
-type DefineBaseConfig = {
-	<const TBaseConfig extends BaseConfigObject>(
-		baseConfig: Satisfies<TBaseConfig, BaseConfigObject>
-	): Writeable<typeof baseConfig, "deep">;
-	<const TBaseConfig extends BaseConfigObject>(
-		baseConfig: (...parameters: Parameters<BaseConfigFn>) => Writeable<TBaseConfig, "deep">
-	): typeof baseConfig;
+export const defineMiddlewareWithContext = <TCallApiContext extends CallApiContext>() => {
+	return (middleware: Middleware<TCallApiContext>) =>
+		middleware as ContextTag<Middleware<TCallApiContext>, TCallApiContext>;
 };
 
-export const defineBaseConfig: DefineBaseConfig = <const TBaseConfig extends BaseCallApiConfig>(
-	baseConfig: TBaseConfig
+export const defineMiddleware = <TCallApiContext extends CallApiContext = DefaultCallApiContext>(
+	middleware: Middleware<TCallApiContext>
+) => middleware;
+
+export const defineBaseConfig = <const TBaseConfig extends BaseCallApiConfig>(
+	baseConfig: Satisfies<TBaseConfig, BaseCallApiConfig>
 ) => {
-	return baseConfig;
+	return baseConfig as Writeable<typeof baseConfig, "deep">;
 };
 
 export const defineInstanceConfig = <const TInstanceConfig extends CallApiConfig>(

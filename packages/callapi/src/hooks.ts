@@ -1,3 +1,4 @@
+import type { MiddlewareOptions } from "./middlewares";
 import type { RefetchFnOption } from "./refetch";
 import {
 	resolveErrorResult,
@@ -17,13 +18,7 @@ import type {
 	CallApiExtraOptions,
 	CallApiRequestOptions,
 } from "./types/options-types";
-import type {
-	AnyFunction,
-	Awaitable,
-	CommonRequestHeaders,
-	DistributiveOmit,
-	Prettify,
-} from "./types/type-helpers";
+import type { Awaitable, CommonRequestHeaders, DistributiveOmit, Prettify } from "./types/type-helpers";
 
 export type CallApiRequestOptionsForHooks = Omit<CallApiRequestOptions, "headers"> & {
 	headers: Partial<Record<"Authorization" | "Content-Type" | CommonRequestHeaders, string>>;
@@ -32,7 +27,10 @@ export type CallApiRequestOptionsForHooks = Omit<CallApiRequestOptions, "headers
 export type CallApiConfigForHooks = CallApiConfig;
 
 export type CallApiExtraOptionsForHooks<TCallApiContext extends CallApiContext = DefaultCallApiContext> =
-	Hooks & Omit<CallApiExtraOptions<TCallApiContext>, keyof Hooks> & Pick<RefetchFnOption, "refetch">;
+	Hooks
+		& MiddlewareOptions<TCallApiContext>
+		& Omit<CallApiExtraOptions<TCallApiContext>, "middlewares" | keyof Hooks>
+		& Pick<RefetchFnOption, "refetch">;
 
 export interface Hooks<TCallApiContext extends CallApiContext = DefaultCallApiContext> {
 	/**
@@ -200,7 +198,7 @@ export type RequestContext<
 	 * made by this client instance, such as baseURL, default headers, and
 	 * global options.
 	 */
-	baseConfig: Exclude<BaseCallApiConfig, AnyFunction>;
+	baseConfig: BaseCallApiConfig;
 
 	/**
 	 * Instance-specific configuration object passed to the callApi instance.

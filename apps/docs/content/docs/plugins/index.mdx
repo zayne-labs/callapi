@@ -219,9 +219,7 @@ const dynamicPlugin = definePlugin({
 
 ### Middleware
 
-Plugins can define middleware to wrap internal operations. Currently, CallApi supports fetch middleware for intercepting requests at the network layer. See [Middleware](/docs/middlewares) for detailed information.
-
-Define middleware using the `middlewares` property. Like hooks, middlewares can be an object or a function that receives the setup context.
+Plugins can wrap the fetch call with the `middlewares` property. It takes an array, or a function that receives the setup context and returns one. See [Middlewares](/docs/middlewares) for what they can do.
 
 **Static Middleware:**
 
@@ -233,46 +231,48 @@ const loggingPlugin = definePlugin({
 	name: "Logging Plugin",
 	version: "1.0.0",
 
-	middlewares: {
-		fetchMiddleware: (ctx) => async (input, init) => {
-			console.log("→", init?.method || "GET", input);
-			const response = await ctx.fetchImpl(input, init);
+	middlewares: [
+		async ({ init, input, next }) => {
+			console.log("→", init?.method ?? "GET", input);
+
+			const response = await next();
+
 			console.log("←", response.status, input);
+
 			return response;
 		},
-	},
+	],
 });
 ```
 
 **Dynamic Middleware:**
 
-Middlewares can also be a function that receives the plugin setup context:
+Use a function when the middleware needs values from the plugin setup context. It runs once per request:
 
 ```ts twoslash title="plugins.ts"
 import type { PluginSetupContext } from "@zayne-labs/callapi";
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const cachingPlugin = definePlugin({
-	id: "caching",
-	name: "Caching Plugin",
+const debugPlugin = definePlugin({
+	id: "debug",
+	name: "Debug Plugin",
 	version: "1.0.0",
 
-	middlewares: (context: PluginSetupContext) => {
-		const cache = new Map<string, Response>();
+	middlewares: ({ initURL, options }: PluginSetupContext) => {
+		if (!options.debugMode) {
+			return [];
+		}
 
-		return {
-			fetchMiddleware: (ctx) => async (input, init) => {
-				const key = input.toString();
+		return [
+			async ({ next }) => {
+				const startTime = Date.now();
+				const response = await next();
 
-				if (cache.has(key)) {
-					return cache.get(key)!.clone();
-				}
+				console.log(`${initURL} took ${Date.now() - startTime}ms`);
 
-				const response = await ctx.fetchImpl(input, init);
-				cache.set(key, response.clone());
 				return response;
 			},
-		};
+		];
 	},
 });
 ```
@@ -416,4 +416,4 @@ const metricsPlugin = definePlugin({
 
 ## Types
 
-<auto-type-table path="../../lib/callapi-options.ts" name="CallApiPlugin" />
+<auto-type-table path="../../../lib/callapi-options.ts" name="CallApiPlugin" />

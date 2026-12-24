@@ -15,16 +15,16 @@ The logger plugin provides detailed, structured logging for all HTTP request/res
 ## Installation
 
 ```package-install
-@zayne-labs/callapi-plugins @zayne-labs/callapi consola @zayne-labs/toolkit-type-helpers
+@zayne-labs/callapi-plugins @zayne-labs/callapi consola
 ```
 
-`@zayne-labs/callapi`, `consola` and `@zayne-labs/toolkit-type-helpers` are peer dependencies.
+`@zayne-labs/callapi` and `consola` are peer dependencies.
 
 ## Quick Start
 
 ```ts title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
-import { loggerPlugin } from "@zayne-labs/callapi-plugins";
+import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
 
 const callMainApi = createFetchClient({
 	baseURL: "https://api.example.com",
@@ -107,7 +107,7 @@ interface ConsoleLikeObject {
 Example:
 
 ```ts title="api.ts"
-import { loggerPlugin, type ConsoleLikeObject } from "@zayne-labs/callapi-plugins";
+import { loggerPlugin, type ConsoleLikeObject } from "@zayne-labs/callapi-plugins/logger";
 
 const customLogger: ConsoleLikeObject = {
 	log: (...args) => console.log("[API]", ...args),

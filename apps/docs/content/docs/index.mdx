@@ -10,6 +10,28 @@ CallApi is a modern [Fetch API](https://developer.mozilla.org/en-US/docs/Web/API
 
 Built-in features include request deduplication, automatic retries, structured error handling, lifecycle hooks, schema validation, and a plugin system. Works everywhere: browsers, Node.js 18+, Deno, Bun, and edge workers.
 
+```ts twoslash title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	retryAttempts: 2,
+	timeout: 10_000,
+});
+
+type User = { id: number; name: string };
+
+const { data, error } = await callApi<User>("/users/:id", { params: { id: 1 } });
+
+if (error) {
+	console.error(error.message);
+} else {
+	console.log(data.name);
+}
+```
+
+Upgrading from v1? See [what's new in v2](/blog/v2).
+
 ## Why CallApi?
 
 Most HTTP clients either lack critical features or ship with bloated bundles. CallApi addresses common pain points while staying lightweight:
@@ -18,8 +40,8 @@ Most HTTP clients either lack critical features or ship with bloated bundles. Ca
 - **Complete feature set**: Deduplication, retries, interceptors, validation—all included out of the box
 - **Intuitive API**: Simple, consistent interface without verbose configuration
 - **Full TypeScript support**: Automatic type inference from validation schemas
-- **Lightweight**: Less than 6KB minified and gzipped with zero dependencies
-- **Extensible**: Plugin system for custom functionality
+- **Lightweight**: About 8KB minified and gzipped, with zero dependencies
+- **Extensible**: Hooks, middlewares and plugins, with [official plugins](/docs/plugins) for auth, caching, notifications, logging and upload progress
 
 ## Features
 

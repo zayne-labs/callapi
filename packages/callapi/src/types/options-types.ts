@@ -1,7 +1,7 @@
 import type { AuthOption } from "../auth";
 import type { DedupeOptions } from "../dedupe";
 import type { HookConfigOptions, HooksOrHooksArray } from "../hooks";
-import type { FetchImpl, Middlewares } from "../middlewares";
+import type { FetchImpl, Middleware, MiddlewareOptions } from "../middlewares";
 import type { CallApiPlugin } from "../plugins";
 import type { RefetchOptions } from "../refetch";
 import type { InferCallApiResult, ResponseParser, ResponseTypeType, ResultModeType } from "../result";
@@ -30,9 +30,11 @@ import type {
 	ThrowOnErrorForErrorData,
 } from "./conditional-types";
 import type {
+	DefaultBaseMiddlewareArray,
 	DefaultCallApiContext,
 	DefaultDataType,
 	DefaultMetaObject,
+	DefaultMiddlewareArray,
 	DefaultPluginArray,
 	DefaultThrowOnError,
 } from "./default-types";
@@ -47,7 +49,11 @@ export type GlobalMeta =
 	Register extends { meta?: infer TMeta extends DefaultMetaObject } ? TMeta : DefaultMetaObject;
 
 export type ModifiedRequestInit = RequestInit & {
+	/**
+	 * Required by `fetch` when `body` is a stream. `onRequestStream` sets it for you.
+	 */
 	duplex?: "half";
+
 	/**
 	 * Custom fetch options that are merged into the final request configuration.
 	 *
@@ -89,7 +95,6 @@ export type SharedExtraOptions<
 > = DedupeOptions
 	& HookConfigOptions
 	& HooksOrHooksArray<NoInferUnMasked<TCallApiContext>>
-	& Middlewares<NoInferUnMasked<TCallApiContext>>
 	& RefetchOptions
 	& RequiredResultExtraOptions<TErrorData>
 	& RetryOptions<TErrorData>
@@ -201,10 +206,9 @@ export type SharedExtraOptions<
 		customFetchImpl?: FetchImpl;
 
 		/**
-		 * Log development warnings to the console.
+		 * Log to the console when a request is canceled, times out, or uses a relative URL on the server.
 		 *
-		 * Currently warns when the resolved URL is relative, which fails during server-side rendering
-		 * unless an absolute `baseURL` is set.
+		 * Canceled and timed out requests aren't logged when `throwOnError` is on, since the error is thrown.
 		 *
 		 * @default true
 		 */
@@ -291,11 +295,11 @@ export type SharedExtraOptions<
 		 * - **"arrayBuffer"**: Returns as ArrayBuffer using response.arrayBuffer()
 		 * - **"stream"**: Returns the response body stream directly
 		 *
-		 * @default "json"
+		 * @default Based on the response's `Content-Type` header, or `"json"` when it has none
 		 *
 		 * @example
 		 * ```ts
-		 * // JSON API responses (default)
+		 * // JSON API responses
 		 * responseType: "json"
 		 *
 		 * // Plain text responses
@@ -341,7 +345,7 @@ export type SharedExtraOptions<
 		/**
 		 * Controls whether errors are thrown as exceptions or returned in the result.
 		 *
-		 * Can be a boolean or a function that receives the error and decides whether to throw.
+		 * Can be a boolean or a function that receives the error context and decides whether to throw.
 		 * When true, errors are thrown as exceptions instead of being returned in the result object.
 		 *
 		 * @default false
@@ -351,7 +355,7 @@ export type SharedExtraOptions<
 		 * // Always throw errors
 		 * throwOnError: true
 		 * try {
-		 *   const data = await callApi("/users");
+		 *   const { data } = await callApi("/users");
 		 *   console.log("Users:", data);
 		 * } catch (error) {
 		 *   console.error("Request failed:", error);
@@ -364,22 +368,18 @@ export type SharedExtraOptions<
 		 *   console.error("Request failed:", error);
 		 * }
 		 *
-		 * // Conditionally throw based on error type
-		 * throwOnError: (error) => {
-		 *   // Throw on client errors (4xx) but not server errors (5xx)
-		 *   return error.response?.status >= 400 && error.response?.status < 500;
+		 * // Throw on client errors (4xx) but not server errors (5xx)
+		 * throwOnError: ({ response }) => {
+		 *   return response !== null && response.status >= 400 && response.status < 500;
 		 * }
 		 *
 		 * // Throw only on specific status codes
-		 * throwOnError: (error) => {
-		 *   const criticalErrors = [401, 403, 404];
-		 *   return criticalErrors.includes(error.response?.status);
+		 * throwOnError: ({ response }) => {
+		 *   return response !== null && [401, 403, 404].includes(response.status);
 		 * }
 		 *
 		 * // Throw on validation errors but not network errors
-		 * throwOnError: (error) => {
-		 *   return error.type === "validation";
-		 * }
+		 * throwOnError: ({ error }) => error.name === "ValidationError"
 		 * ```
 		 */
 		throwOnError?: ThrowOnErrorForErrorData<TErrorData, TThrowOnError>;
@@ -419,117 +419,62 @@ export type BaseCallApiExtraOptions<
 	TBaseResponseType extends ResponseTypeType = ResponseTypeType,
 	TBaseMeta extends DefaultMetaObject = DefaultMetaObject,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
+	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
 	TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig = BaseCallApiSchemaAndConfig,
-> = SharedExtraOptions<
-	TBaseCallApiContext,
-	TBaseData,
-	TBaseErrorData,
-	TBaseResultMode,
-	TBaseThrowOnError,
-	TBaseResponseType
-> & {
-	meta?: TBaseMeta;
-	/**
-	 * Array of base CallApi plugins to extend library functionality.
-	 *
-	 * Base plugins are applied to all instances created from this base configuration
-	 * and provide foundational functionality like authentication, logging, or caching.
-	 *
-	 * @example
-	 * ```ts
-	 * // Add logging plugin
-	 *
-	 * // Create base client with common plugins
-	 * const callApi = createFetchClient({
-	 *   baseURL: "https://api.example.com",
-	 *   plugins: [loggerPlugin({ enabled: true })]
-	 * });
-	 *
-	 * // All requests inherit base plugins
-	 * await callApi("/users");
-	 * await callApi("/posts");
-	 *
-	 * ```
-	 */
-	plugins?: TBasePluginArray;
+> = MiddlewareOptions<NoInferUnMasked<TBaseCallApiContext>>
+	& SharedExtraOptions<
+		TBaseCallApiContext,
+		TBaseData,
+		TBaseErrorData,
+		TBaseResultMode,
+		TBaseThrowOnError,
+		TBaseResponseType
+	> & {
+		/**
+		 * Default metadata for every request, available in hooks, middlewares and plugins as `options.meta`.
+		 *
+		 * A request that sets its own `meta` replaces this one entirely.
+		 */
+		meta?: TBaseMeta;
 
-	/**
-	 * Base validation schemas for the client configuration.
-	 *
-	 * Defines validation rules for requests and responses that apply to all
-	 * instances created from this base configuration. Provides type safety
-	 * and runtime validation for API interactions.
-	 */
-	schema?: TBaseSchemaAndConfig;
+		/**
+		 * Base middlewares, applied to every request made with this client.
+		 */
+		middlewares?: TBaseMiddlewareArray;
 
-	/**
-	 * Controls which configuration parts skip automatic merging between base and instance configs.
-	 *
-	 * By default, CallApi automatically merges base configuration with instance configuration.
-	 * This option allows you to disable automatic merging for specific parts when you need
-	 * manual control over how configurations are combined.
-	 *
-	 * @enum
-	 * - **"all"**: Disables automatic merging for both request options and extra options
-	 * - **"options"**: Disables automatic merging of extra options only (hooks, plugins, etc.)
-	 * - **"request"**: Disables automatic merging of request options only (headers, body, etc.)
-	 *
-	 * @example
-	 * ```ts
-	 * // Skip all automatic merging - full manual control
-	 * const client = createFetchClient((ctx) => ({
-	 *   skipAutoMergeFor: "all",
-	 *
-	 *   // Manually decide what to merge
-	 *   baseURL: ctx.options.baseURL, // Keep base URL
-	 *   timeout: 5000, // Override timeout
-	 *   headers: {
-	 *     ...ctx.request.headers, // Merge headers manually
-	 *     "X-Custom": "value" // Add custom header
-	 *   }
-	 * }));
-	 *
-	 * // Skip options merging - manual plugin/hook control
-	 * const client = createFetchClient((ctx) => ({
-	 *   skipAutoMergeFor: "options",
-	 *
-	 *   // Manually control which plugins to use
-	 *   plugins: [
-	 *     ...ctx.options.plugins?.filter(p => p.name !== "unwanted") || [],
-	 *     customPlugin
-	 *   ],
-	 *
-	 *   // Request options still auto-merge
-	 *   method: "POST"
-	 * }));
-	 *
-	 * // Skip request merging - manual request control
-	 * const client = createFetchClient((ctx) => ({
-	 *   skipAutoMergeFor: "request",
-	 *
-	 *   // Extra options still auto-merge (plugins, hooks, etc.)
-	 *
-	 *   // Manually control request options
-	 *   headers: {
-	 *     "Content-Type": "application/json",
-	 *     // Don't merge base headers
-	 *   },
-	 *   method: ctx.request.method || "GET"
-	 * }));
-	 *
-	 * // Use case: Conditional merging based on request
-	 * const client = createFetchClient((ctx) => ({
-	 *   skipAutoMergeFor: "options",
-	 *
-	 *   // Only use auth plugin for protected routes
-	 *   plugins: ctx.initURL.includes("/protected/")
-	 *     ? [...(ctx.options.plugins || []), authPlugin]
-	 *     : ctx.options.plugins?.filter(p => p.name !== "auth") || []
-	 * }));
-	 * ```
-	 */
-	skipAutoMergeFor?: "all" | "options" | "request";
-};
+		/**
+		 * Array of base CallApi plugins to extend library functionality.
+		 *
+		 * Base plugins are applied to all instances created from this base configuration
+		 * and provide foundational functionality like authentication, logging, or caching.
+		 *
+		 * @example
+		 * ```ts
+		 * // Add logging plugin
+		 *
+		 * // Create base client with common plugins
+		 * const callApi = createFetchClient({
+		 *   baseURL: "https://api.example.com",
+		 *   plugins: [loggerPlugin({ enabled: true })]
+		 * });
+		 *
+		 * // All requests inherit base plugins
+		 * await callApi("/users");
+		 * await callApi("/posts");
+		 *
+		 * ```
+		 */
+		plugins?: TBasePluginArray;
+
+		/**
+		 * Base validation schemas for the client configuration.
+		 *
+		 * Defines validation rules for requests and responses that apply to all
+		 * instances created from this base configuration. Provides type safety
+		 * and runtime validation for API interactions.
+		 */
+		schema?: TBaseSchemaAndConfig;
+	};
 
 export type GetBaseSchemaRoutes<TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig> = Writeable<
 	TBaseSchemaAndConfig["routes"],
@@ -557,6 +502,10 @@ export type InferExtendPluginContext<TBasePluginArray extends CallApiPlugin[]> =
 	basePlugins: TBasePluginArray;
 };
 
+export type InferExtendMiddlewareContext<TBaseMiddlewareArray extends unknown[]> = {
+	baseMiddlewares: Middleware[] & TBaseMiddlewareArray;
+};
+
 export type CallApiExtraOptions<
 	TCallApiContext extends CallApiContext = DefaultCallApiContext,
 	TData = DefaultDataType,
@@ -566,6 +515,8 @@ export type CallApiExtraOptions<
 	TResponseType extends ResponseTypeType = ResponseTypeType,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
 	TPluginArray extends CallApiPlugin[] = DefaultPluginArray,
+	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
+	TMiddlewareArray extends unknown[] = DefaultMiddlewareArray,
 	TBaseSchemaRoutes extends BaseCallApiSchemaRoutes = BaseCallApiSchemaRoutes,
 	TSchema extends CallApiSchema = CallApiSchema,
 	TBaseSchemaConfig extends CallApiSchemaConfig = CallApiSchemaConfig,
@@ -585,6 +536,32 @@ export type CallApiExtraOptions<
 		>,
 		keyof InferRequiredExtraOptions<CallApiSchema, BaseCallApiSchemaRoutes, string, CallApiContext>
 	> & {
+		/**
+		 * Middlewares for this request. The first item runs first, and plugin middlewares always run after these.
+		 *
+		 * An array replaces the base middlewares. To keep them, pass a function that receives the base
+		 * middlewares and returns the full list.
+		 *
+		 * @example
+		 * ```ts
+		 * // Replace the base middlewares, or drop them all with an empty array
+		 * await callApi("/users", { middlewares: [timingMiddleware] });
+		 *
+		 * // Add to the base middlewares
+		 * await callApi("/users", {
+		 *   middlewares: ({ baseMiddlewares }) => [timingMiddleware, ...baseMiddlewares],
+		 * });
+		 *
+		 * // Drop one base middleware
+		 * await callApi("/users", {
+		 *   middlewares: ({ baseMiddlewares }) => baseMiddlewares.filter((item) => item !== offlineMiddleware),
+		 * });
+		 * ```
+		 */
+		middlewares?:
+			| TMiddlewareArray
+			| ((context: InferExtendMiddlewareContext<TBaseMiddlewareArray>) => TMiddlewareArray);
+
 		/**
 		 * Array of instance-specific CallApi plugins or a function to configure plugins.
 		 *
@@ -621,12 +598,6 @@ export type CallApiExtraOptions<
 			TSchemaConfig | ((context: GetExtendSchemaConfigContext<TBaseSchemaConfig>) => TSchemaConfig);
 	};
 
-export type InstanceContext = {
-	initURL: string;
-	options: CallApiExtraOptions;
-	request: CallApiRequestOptions;
-};
-
 export type BaseCallApiConfig<
 	TBaseCallApiContext extends CallApiContext = DefaultCallApiContext,
 	TBaseData = DefaultDataType,
@@ -637,20 +608,20 @@ export type BaseCallApiConfig<
 	TBaseMeta extends DefaultMetaObject = DefaultMetaObject,
 	TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig = BaseCallApiSchemaAndConfig,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
-	TComputedBaseExtraOptions = BaseCallApiExtraOptions<
-		TBaseCallApiContext,
-		TBaseData,
-		TBaseErrorData,
-		TBaseResultMode,
-		TBaseThrowOnError,
-		TBaseResponseType,
-		TBaseMeta,
-		TBasePluginArray,
-		TBaseSchemaAndConfig
-	>,
-> =
-	| (CallApiRequestOptions & TComputedBaseExtraOptions)
-	| ((context: InstanceContext) => CallApiRequestOptions & TComputedBaseExtraOptions);
+	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
+> = BaseCallApiExtraOptions<
+	TBaseCallApiContext,
+	TBaseData,
+	TBaseErrorData,
+	TBaseResultMode,
+	TBaseThrowOnError,
+	TBaseResponseType,
+	TBaseMeta,
+	TBasePluginArray,
+	TBaseMiddlewareArray,
+	TBaseSchemaAndConfig
+>
+	& CallApiRequestOptions;
 
 export type CallApiConfig<
 	TCallApiContext extends CallApiContext = DefaultCallApiContext,
@@ -668,6 +639,8 @@ export type CallApiConfig<
 	TBody extends InferSchemaOutput<TSchema["body"], Body> = InferSchemaOutput<TSchema["body"], Body>,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
 	TPluginArray extends CallApiPlugin[] = DefaultPluginArray,
+	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
+	TMiddlewareArray extends unknown[] = DefaultMiddlewareArray,
 > = CallApiExtraOptions<
 	TCallApiContext,
 	TData,
@@ -677,6 +650,8 @@ export type CallApiConfig<
 	TResponseType,
 	TBasePluginArray,
 	TPluginArray,
+	TBaseMiddlewareArray,
+	TMiddlewareArray,
 	TBaseSchemaRoutes,
 	TSchema,
 	TBaseSchemaConfig,
@@ -703,6 +678,8 @@ export type CallApiParameters<
 	TBody extends InferSchemaOutput<TSchema["body"], Body> = InferSchemaOutput<TSchema["body"], Body>,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
 	TPluginArray extends CallApiPlugin[] = DefaultPluginArray,
+	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
+	TMiddlewareArray extends unknown[] = DefaultMiddlewareArray,
 	TComputedRequiredOptions = InferRequestOptions<TSchema, TInitURL, TBody>
 		& InferRequiredExtraOptions<TSchema, TBaseSchemaRoutes, TCurrentRouteSchemaKey, TCallApiContext>,
 	TComputedConfig = CallApiConfig<
@@ -720,7 +697,9 @@ export type CallApiParameters<
 		TCurrentRouteSchemaKey,
 		TBody,
 		TBasePluginArray,
-		TPluginArray
+		TPluginArray,
+		TBaseMiddlewareArray,
+		TMiddlewareArray
 	>,
 > =
 	NonNullableUnknown extends TComputedRequiredOptions ? [initURL: TInitURL, config?: TComputedConfig]

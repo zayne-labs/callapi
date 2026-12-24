@@ -43,6 +43,7 @@ Responses are automatically parsed based on their `Content-Type` header:
 - **JSON types** (`application/json`, `application/vnd.api+json`) → Parsed as JSON
 - **Text types** (`text/*`, `application/xml`) → Parsed as text
 - **Everything else** → Parsed as blob
+- **No body** (such as `204 No Content`) → `data` is `null`, unless you set a `responseType` other than `"json"`
 
 ```ts title="response-parsing.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -226,4 +227,6 @@ await callApi("/api/upload", {
 - **Files/Blobs** → Added directly
 - **Arrays** → Multiple entries with same key
 - **Objects** → JSON stringified
+- **`undefined`** → Left out
+- **`null`** → Sent as the text `"null"`
 - **Primitives** → Added as-is

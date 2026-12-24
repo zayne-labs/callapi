@@ -18,7 +18,15 @@ npm install @zayne-labs/callapi-plugins
 pnpm add @zayne-labs/callapi-plugins
 ```
 
-**Note:** This package requires `@zayne-labs/callapi` as a peer dependency.
+**Note:** This package requires `@zayne-labs/callapi` and `@zayne-labs/toolkit-type-helpers` as peer dependencies. `consola` is only needed if you use the logger plugin.
+
+Each plugin has its own entry point, so importing one never loads another plugin's code or dependencies:
+
+```js
+import { callApi } from "@zayne-labs/callapi";
+import { authPlugin } from "@zayne-labs/callapi-plugins/auth";
+import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
+```
 
 ## Available Plugins
 
@@ -36,7 +44,7 @@ Comprehensive HTTP request/response logging with beautiful console output, built
 
 ```js
 import { createFetchClient } from "@zayne-labs/callapi";
-import { loggerPlugin } from "@zayne-labs/callapi-plugins";
+import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
 
 const api = createFetchClient({
 	baseURL: "https://api.example.com",
@@ -69,13 +77,111 @@ loggerPlugin({
 });
 ```
 
+### Auth Plugin
+
+Attaches the auth token to each request, refreshes the session when a request fails with `401`, and refetches it with the new token. When the session can't be recovered, it calls `onAuthFailure` (e.g. to redirect to sign-in).
+
+```js
+import { callApi } from "@zayne-labs/callapi";
+import { authPlugin } from "@zayne-labs/callapi-plugins/auth";
+
+authPlugin({
+	tokenStore: {
+		getAccessToken: () => localStorage.getItem("accessToken"),
+		getRefreshToken: () => localStorage.getItem("refreshToken"),
+	},
+	refresh: async ({ refreshToken }) => {
+		const result = await callApi("https://api.example.com/token/refresh", {
+			body: { refresh: refreshToken },
+			method: "POST",
+		});
+
+		if (result.data) {
+			localStorage.setItem("accessToken", result.data.access);
+		}
+
+		return result;
+	},
+	onAuthFailure: () => location.assign("/auth/signin"),
+	routesToExemptFromAuthFailure: ["/auth/**"],
+});
+```
+
+- `refresh()` returns the CallApi result, or `true` if it worked and `false` if the session is over.
+- Requests that fail together share one `refresh()` call, and a batch of failures calls `onAuthFailure` once.
+- On exempt pages, requests keep their original error. A dropped connection during `refresh()` never signs the user out.
+- Other plugins can wait for `meta.auth.finalError` to see how it ended. The notify plugin already does. With `hooksExecutionMode: "sequential"`, register `authPlugin` before other plugins that define `onResponseError`.
+
+### Notify Plugin
+
+Shows error (and optionally success) messages through any toast library.
+
+```js
+import { notifyPlugin } from "@zayne-labs/callapi-plugins/notify";
+import { toast } from "sonner";
+
+notifyPlugin({
+	notify: { error: toast.error, success: toast.success },
+	errorsToSkip: ["AbortError"],
+	endpointsToSkip: [{ endpoints: ["@get/auth/session"], on: "success" }],
+});
+```
+
+- Errors are shown by default; enable successes with `success: true`.
+- `errorMessage` / `successMessage` set what's shown, as text or a function (by default, `errorData.errors` for HTTP errors, otherwise the error message, and `data.message` for successes).
+- With the auth plugin, a `401` that gets fixed is skipped, and an expired session is shown once.
+
+### Cache Plugin
+
+Caches successful text and JSON `GET` responses, with stale-while-revalidate and a pluggable store.
+
+```js
+import { cachePlugin, createLocalStorageCacheStore } from "@zayne-labs/callapi-plugins/cache";
+
+cachePlugin({
+	maxAge: 60_000,
+	policy: "stale-while-revalidate", // "cache-first" | "no-cache" | "no-store"
+	store: createLocalStorageCacheStore(), // in memory by default
+});
+```
+
+### Upload Progress Plugin
+
+Adds an `onUploadProgress` option that works in every browser, by sending those requests with `XMLHttpRequest`.
+
+```js
+import { uploadProgressPlugin } from "@zayne-labs/callapi-plugins/upload-progress";
+
+const api = createFetchClient({ plugins: [uploadProgressPlugin()] });
+
+await api("/upload", {
+	method: "POST",
+	body: file,
+	onUploadProgress: ({ progress }) => console.log(`${progress.toFixed(1)}%`),
+});
+```
+
+### Per-request options
+
+The auth, notify and cache plugins read per-request overrides from their own `meta` namespace, merged over the options passed to the plugin:
+
+```js
+await api("/reports", {
+	meta: {
+		auth: { skip: true },
+		cache: { policy: "no-cache" },
+		notify: { error: false },
+	},
+});
+```
+
 ## Usage
 
 Import and use plugins with your CallApi instance:
 
 ```js
 import { createFetchClient } from "@zayne-labs/callapi";
-import { loggerPlugin } from "@zayne-labs/callapi-plugins";
+import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
 
 // Base configuration
 const api = createFetchClient({
@@ -134,7 +240,11 @@ For detailed documentation and examples, visit:
 
 - [CallApi Documentation](https://zayne-labs-callapi.vercel.app)
 - [Plugin Guide](https://zayne-labs-callapi.vercel.app/docs/plugins)
-- [Logger Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/utilities/plugins/logger)
+- [Logger Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/logger)
+- [Auth Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/auth)
+- [Notify Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/notify)
+- [Cache Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/cache)
+- [Upload Progress Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/upload-progress)
 
 ## Contributing
 

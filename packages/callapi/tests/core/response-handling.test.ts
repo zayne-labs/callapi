@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { expectSuccessResult } from "../test-setup/assertions";
+import { expectErrorResult, expectSuccessResult } from "../test-setup/assertions";
 import { callTestApi } from "../test-setup/callapi-setup";
-import { createFetchMock, createMockResponse, mockFetchSuccess } from "../test-setup/fetch-mock";
+import { createFetchMock, mockFetchSuccess } from "../test-setup/fetch-mock";
 import { mockUser } from "../test-setup/fixtures";
 
 test("should handle text response type", async () => {
@@ -50,7 +50,7 @@ test("should handle blob response type", async () => {
 
 test("should handle json response type (default)", async () => {
 	using mockFetch = createFetchMock();
-	mockFetch.mockResolvedValueOnce(createMockResponse(mockUser));
+	mockFetchSuccess(mockUser);
 
 	const result = await callTestApi("https://api.example.com/user");
 
@@ -152,7 +152,7 @@ test("should handle custom response parser with complex transformation", async (
 test("should handle custom body serializer for POST request", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockResolvedValueOnce(createMockResponse(mockUser, 201));
+	mockFetchSuccess(mockUser, { status: 201 });
 
 	const data = { email: "john@example.com", name: "John" };
 
@@ -174,7 +174,7 @@ test("should handle custom body serializer for POST request", async () => {
 test("should handle custom body serializer with XML format", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockResolvedValueOnce(createMockResponse({ success: true }, 201));
+	mockFetchSuccess({ success: true }, { status: 201 });
 
 	await callTestApi("https://api.example.com/users", {
 		method: "POST",
@@ -194,7 +194,7 @@ test("should handle custom body serializer with XML format", async () => {
 test("should handle FormData body serialization", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockResolvedValueOnce(createMockResponse({ success: true }, 201));
+	mockFetchSuccess({ success: true }, { status: 201 });
 
 	const formData = new FormData();
 	formData.append("name", "John");
@@ -217,7 +217,7 @@ test("should handle FormData body serialization", async () => {
 test("should transform plain object bodies to FormData without JSON content type", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockResolvedValueOnce(createMockResponse({ success: true }, 201));
+	mockFetchSuccess({ success: true }, { status: 201 });
 
 	await callTestApi("https://api.example.com/users", {
 		body: {
@@ -245,7 +245,7 @@ test("should transform plain object bodies to FormData without JSON content type
 test("should handle URLSearchParams body serialization", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetch.mockResolvedValueOnce(createMockResponse({ success: true }, 201));
+	mockFetchSuccess({ success: true }, { status: 201 });
 
 	const params = new URLSearchParams();
 	params.append("name", "John");
@@ -282,6 +282,33 @@ test("should handle response with no content (204)", async () => {
 	expectSuccessResult(result);
 	expect(result.data).toBe("");
 	expect(result.response.status).toBe(204);
+});
+
+test.each([
+	["204 without a content type", { status: 204 }],
+	["204 with a JSON content type", { headers: { "Content-Type": "application/json" }, status: 204 }],
+	["205", { status: 205 }],
+	["200 with a null body, as in HEAD responses", { status: 200 }],
+])("should return null data by default for %s", async (_, init) => {
+	using mockFetch = createFetchMock();
+	mockFetch.mockResolvedValueOnce(new Response(null, init));
+
+	const result = await callTestApi("https://api.example.com/users/1");
+
+	expectSuccessResult(result);
+	expect(result.data).toBeNull();
+	expect(result.response.status).toBe(init.status);
+});
+
+test("should report a bodiless 304 as an HTTP error", async () => {
+	using mockFetch = createFetchMock();
+	mockFetch.mockResolvedValueOnce(new Response(null, { status: 304 }));
+
+	const result = await callTestApi("https://api.example.com/users/1");
+
+	expectErrorResult(result);
+	expect(result.error.name).toBe("HTTPError");
+	expect(result.response?.status).toBe(304);
 });
 
 test("should handle response with empty JSON object", async () => {
@@ -352,7 +379,7 @@ test("should preserve response headers in result", async () => {
 		"X-Custom-Header": "custom-value",
 		"X-Rate-Limit": "100",
 	};
-	mockFetchSuccess(mockUser, 200, customHeaders);
+	mockFetchSuccess(mockUser, { headers: customHeaders });
 
 	const result = await callTestApi("https://api.example.com/user");
 
@@ -363,7 +390,7 @@ test("should preserve response headers in result", async () => {
 
 test("should handle response with custom status code", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchSuccess(mockUser, 201);
+	mockFetchSuccess(mockUser, { status: 201 });
 
 	const result = await callTestApi("https://api.example.com/users", {
 		method: "POST",
@@ -374,3 +401,19 @@ test("should handle response with custom status code", async () => {
 	expect(result.response.status).toBe(201);
 	expect(result.response.statusText).toBe("Created");
 });
+
+test.each(["image/svg+xml", "application/xhtml+xml; charset=utf-8"])(
+	"should read a %s response as text by default",
+	async (contentType) => {
+		using mockFetch = createFetchMock();
+
+		mockFetch.mockResolvedValueOnce(
+			new Response("<svg />", { headers: { "Content-Type": contentType } })
+		);
+
+		const result = await callTestApi("https://api.example.com/markup");
+
+		expectSuccessResult(result);
+		expect(result.data).toBe("<svg />");
+	}
+);

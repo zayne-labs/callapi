@@ -55,7 +55,7 @@ const handleValidatorFunction = <TInput>(
 	inputData: TInput
 ): Promise<StandardSchemaV1.Result<TInput>> => {
 	// eslint-disable-next-line unicorn/prefer-promise-try -- Will do in the future once it is widely available
-	const result = new Promise((resolve) => resolve(validator(inputData as never)))
+	const result = new Promise((resolve) => resolve(validator(inputData)))
 		.then((value) => ({ issues: undefined, value: value as never }))
 		.catch((error) => ({ issues: (isArray(error) ? error : [error]) as never, value: undefined }));
 
@@ -67,7 +67,7 @@ export const getValidatedValue = <
 	TVariant extends "async" | "sync",
 >(
 	inputValue: InferSchemaOutput<TSchema>,
-	schema?: TSchema,
+	schema: TSchema | undefined,
 	_ignoredOptions?: { variant: TVariant }
 ): TVariant extends "async" ? Promise<StandardSchemaV1.Result<typeof inputValue>>
 :	StandardSchemaV1.Result<typeof inputValue> => {
@@ -228,6 +228,13 @@ type ValidationOptions<
 	schemaConfig: CallApiSchemaConfig | undefined;
 };
 
+const isDisabledForSchema = (
+	disableOption: boolean | BooleanObject | undefined,
+	schemaName: keyof CallApiSchema
+) => {
+	return (isObject(disableOption) ? disableOption[schemaName] : disableOption) === true;
+};
+
 export const handleSchemaValidation = async <
 	TFullSchema extends CallApiSchema,
 	TSchemaName extends keyof CallApiSchema,
@@ -244,29 +251,13 @@ export const handleSchemaValidation = async <
 		return inputValue;
 	}
 
-	const disableRuntimeValidationBooleanObject =
-		isObject(schemaConfig?.disableRuntimeValidation) ? schemaConfig.disableRuntimeValidation : {};
-
-	const shouldDisableRuntimeValidation =
-		schemaConfig?.disableRuntimeValidation === true
-		|| disableRuntimeValidationBooleanObject[schemaName] === true;
-
-	if (shouldDisableRuntimeValidation) {
+	if (isDisabledForSchema(schemaConfig?.disableRuntimeValidation, schemaName)) {
 		return inputValue;
 	}
 
 	const validResult = await callApiSchemaParser(fullSchema, schemaName, { inputValue, response });
 
-	const disableResultApplicationBooleanObject =
-		isObject(schemaConfig?.disableRuntimeValidationTransform) ?
-			schemaConfig.disableRuntimeValidationTransform
-		:	{};
-
-	const shouldDisableResultApplication =
-		schemaConfig?.disableRuntimeValidationTransform === true
-		|| disableResultApplicationBooleanObject[schemaName] === true;
-
-	if (shouldDisableResultApplication) {
+	if (isDisabledForSchema(schemaConfig?.disableRuntimeValidationTransform, schemaName)) {
 		return inputValue;
 	}
 

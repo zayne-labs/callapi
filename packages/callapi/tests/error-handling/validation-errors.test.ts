@@ -127,7 +127,7 @@ test("ValidationError handles complex nested paths with arrays", () => {
 });
 
 test("ValidationError stores response when provided", () => {
-	const mockResponse = createMockResponse({ error: "validation failed" }, 422);
+	const mockResponse = createMockResponse({ error: "validation failed" }, { status: 422 });
 
 	const validationIssues: StandardSchemaV1.Issue[] = [
 		{

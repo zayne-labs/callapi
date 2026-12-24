@@ -1,0 +1,191 @@
+---
+title: Schema From an OpenAPI Spec
+description: Have an AI model turn an OpenAPI spec into a schema you'd write yourself
+---
+
+If an API has an OpenAPI spec, an AI model can write its [validation schema](/docs/validation) for you. Unlike a code generator, it can group routes by feature, reuse schemas, and keep your edits when the spec changes.
+
+## The result
+
+Each feature gets its own function, and they all come together in one `defineSchema` call:
+
+```ts title="apiSchema.ts"
+import { defineFallbackRouteSchema, defineSchema, defineSchemaRoutes } from "@zayne-labs/callapi/utils";
+import { z } from "zod";
+
+const BaseSuccessResponseSchema = z.object({
+	data: z.unknown(),
+	message: z.string(),
+});
+
+const BaseErrorResponseSchema = z.object({
+	message: z.string(),
+});
+
+const withBaseSuccessResponse = <TDataSchema extends z.ZodType>(dataSchema: TDataSchema) => {
+	return BaseSuccessResponseSchema.extend({ data: dataSchema });
+};
+
+const fallbackRouteSchema = () => {
+	return defineFallbackRouteSchema({
+		errorData: BaseErrorResponseSchema,
+	});
+};
+
+const RequiredStringSchema = z.string().trim().min(1, "This field is required");
+
+const RequestEmailSchema = z.string().trim().toLowerCase().pipe(z.email("Please enter a valid email"));
+
+const PasswordSchema = z.string().min(8, "Password must be at least 8 characters long");
+
+const PaginationQuerySchema = z
+	.object({
+		page: z.int().positive(),
+		pageSize: z.int().positive().max(100),
+	})
+	.partial();
+
+const userRoutes = () => {
+	const RoleSchema = z.enum(["owner", "admin", "member"]);
+
+	const UserSchema = z.object({
+		createdAt: z.iso.datetime({ offset: true }),
+		email: z.email(),
+		id: z.uuid(),
+		name: z.string(),
+		nickname: z.string().nullable(),
+		role: RoleSchema,
+	});
+
+	const MemberSchema = z.discriminatedUnion("status", [
+		UserSchema.extend({
+			status: z.literal("active"),
+		}),
+		UserSchema.extend({
+			status: z.literal("suspended"),
+			suspendedAt: z.iso.datetime({ offset: true }),
+		}),
+	]);
+
+	const UserIdParamsSchema = UserSchema.pick({ id: true });
+
+	return defineSchemaRoutes({
+		"@delete/users/:id": {
+			data: z.null(),
+			params: UserIdParamsSchema,
+		},
+
+		"@get/users": {
+			data: withBaseSuccessResponse(z.array(MemberSchema)),
+			query: PaginationQuerySchema.extend({ role: RoleSchema.optional() }).optional(),
+		},
+
+		"@patch/users/:id": {
+			body: UserSchema.pick({ nickname: true }).extend({ name: RequiredStringSchema }).partial(),
+			data: withBaseSuccessResponse(UserSchema),
+			params: UserIdParamsSchema,
+		},
+
+		"@post/users": {
+			body: z
+				.object({
+					confirmPassword: PasswordSchema,
+					email: RequestEmailSchema,
+					name: RequiredStringSchema,
+					password: PasswordSchema,
+					role: RoleSchema.exclude(["owner"]),
+				})
+				.refine((data) => data.password === data.confirmPassword, {
+					error: "Passwords do not match",
+					path: ["confirmPassword"],
+				}),
+			data: withBaseSuccessResponse(UserSchema),
+		},
+	});
+};
+
+export const apiSchema = defineSchema(
+	{
+		...fallbackRouteSchema(),
+		...userRoutes(),
+	},
+	{ strict: true }
+);
+
+export const apiSchemaRoutes = apiSchema.routes;
+```
+
+You can also use a route's schema elsewhere, such as in a form: `apiSchemaRoutes["@post/users"].body`.
+
+## The prompt
+
+Give this to your model together with the spec and the example above. If you already have a schema, give it that instead of the example, so the result matches your own style.
+
+```md title="Prompt"
+Write a CallApi schema from the attached OpenAPI spec, using Zod 4. Follow the structure and naming of the attached example.
+
+Structure:
+
+- Write one function per feature, such as `userRoutes()`, that returns `defineSchemaRoutes({ ... })`. Spread them all into a single `defineSchema` call with `strict: true`.
+- Route keys are the method and path, such as `"@get/users/:id"` for `GET /users/{id}`. Only delete, get, patch, post and put are supported.
+- Each route can have `body`, `data`, `params`, `query` and `headers`. Leave out any the spec doesn't describe. If it describes none of them, use `{}`, since strict mode rejects routes that are missing.
+- If responses share a wrapper, write one helper for it. Put the shared error response in the fallback route, and only add `errorData` to a route when its errors differ.
+- Keep a schema inside the feature's function unless several features need it.
+- Name schemas in PascalCase, ending in `Schema`. Sort object keys alphabetically.
+
+Converting types:
+
+- `data` is the 2xx response. Use a union if there are several. Use `z.null()` for a 204.
+- A property that isn't in `required` is `.optional()`. One that can be null is `.nullable()`. Don't add either one just to be safe.
+- When everything in `query` is optional, make the whole object optional too.
+- Dates in responses are strings: `z.iso.datetime({ offset: true })` or `z.iso.date()`. `int64` is `z.int()`, not a bigint.
+- For a `multipart/form-data` body, use `z.instanceof(FormData)`. Then export a separate object schema for the form, with `z.file()` for the files.
+- Add `.catchall(z.string())` to `headers` objects, so headers that aren't in the spec are kept. Header values are always strings.
+
+Writing the Zod schemas:
+
+- Use the most specific type that fits: `z.email()`, `z.uuid()`, `z.url()`, `z.int()` and `z.iso.date()`, not `z.string().email()` or a hand-written regex.
+- Use `z.enum([...])` for a fixed set of values and `z.literal(...)` for a single one. If the project already has a constant with the values, pass that in.
+- Use `z.discriminatedUnion()` when a property such as `status` or `type` decides which other properties exist. Don't use one object with lots of optional properties.
+- Never write the same properties twice. Build on the base schema with `.pick()`, `.omit()`, `.extend()` and `.partial()`, narrow an enum with `.extract()` or `.exclude()`, and take a single property with `.shape`.
+- After `.refine()` or `.superRefine()`, use `.safeExtend()` to add properties. `.pick()` and `.omit()` don't work there, so refine last.
+- When all properties are optional, use `.partial()` on the object, not `.optional()` on each one.
+- Keep responses plain. They describe what the API sends, so rules such as `.min(1)` or `.trim()` don't belong there: one blank name would reject the whole response.
+- Request bodies are also used for forms, so that's where rules and messages go. Write messages people can act on, and pass them directly: `z.email("Enter a valid email address")`.
+- When many forms share the same kind of field, define it once, such as `RequiredStringSchema` or `DateStringSchema`. For enums, use a small helper: `getRequiredEnumSchema(options)`, which returns `z.enum(options, "This field is required")`.
+- When records share properties such as `id` and `createdAt`, put them in a base schema and `.extend()` it.
+- Define pagination once, then adapt it for each route: `PaginationQuerySchema.omit({ page: true }).optional()`.
+- Clean up a value before checking its format: `z.string().trim().toLowerCase().pipe(z.email())`.
+- For rules that compare properties, use `.refine()` with `error`, and `path` pointing to the property at fault. Use `.superRefine()` only when there are several issues to report.
+- When an input gives a string but the API needs a number, use `z.preprocess()` and type its value, such as `(value: string) => Number(value)`. Turn an empty string into `undefined` first, since `Number("")` is `0`.
+- If the project already has a TypeScript type for the data, such as one from the database, wrap the schema in `z.toZod<Type>()(...)` so the two can't drift apart.
+- Repeated logic goes in a small helper with a clear name. Don't add one that's only used once.
+- Don't use `z.any()`. Use `z.unknown()` only where the spec doesn't say what the value is.
+
+Don't guess silently:
+
+- When the spec is vague or contradicts itself, pick the most likely option and put an `// == ASSUMED:` comment above it saying what to confirm.
+- Never invent routes, properties or allowed values that aren't in the spec.
+
+If a schema file already exists, update it instead of rewriting it. Keep my messages, refinements and names, and only change what differs from the spec.
+
+When you're done, go through the spec one operation at a time and compare it with the file. Then list:
+
+1. The routes you added, changed or removed
+2. Everything marked `ASSUMED`
+3. Anything you left out, and why
+```
+
+## Check the result
+
+A model can still get things wrong, so before relying on the schema:
+
+- Read through everything marked `ASSUMED`, and confirm it with whoever runs the API.
+- Call a few real endpoints. When a response doesn't match the schema, you get a [`ValidationError`](/docs/error-handling) that names the property.
+
+When the spec changes, run the same prompt again with your current file attached.
+
+<Callout type="info">
+	For a large API, only ask for the routes you use. It's quicker to review, and a smaller schema keeps
+	your editor fast.
+</Callout>

@@ -13,8 +13,7 @@
 	},
 	"sideEffects": false,
 	"exports": {
-		".": "./dist/index.js",
-		"./*": "./dist/plugins/*/index.js"
+		"./*": "./dist/*/index.js"
 	},
 	"files": [
 		"dist"
@@ -44,22 +43,27 @@
 		"@zayne-labs/toolkit-type-helpers": ">=0.12.0",
 		"consola": "3.x.x"
 	},
+	"peerDependenciesMeta": {
+		"consola": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
-		"@arethetypeswrong/cli": "0.18.5",
+		"@arethetypeswrong/cli": "0.18.6",
 		"@size-limit/esbuild-why": "14.3.0",
 		"@size-limit/preset-small-lib": "14.3.0",
 		"@total-typescript/ts-reset": "0.6.1",
 		"@zayne-labs/callapi": "workspace:*",
-		"@zayne-labs/toolkit-type-helpers": "^0.13.2",
-		"@zayne-labs/tsconfig": "0.14.0",
-		"concurrently": "^10.0.7",
+		"@zayne-labs/toolkit-type-helpers": "^0.13.5",
+		"@zayne-labs/tsconfig": "0.16.1",
+		"concurrently": "^10.1.0",
 		"consola": "3.4.2",
 		"cross-env": "^10.1.0",
 		"publint": "^0.3.25",
 		"size-limit": "14.3.0",
-		"tsdown": "0.23.7",
+		"tsdown": "0.23.11",
 		"typescript": "6.0.3",
-		"vitest": "^5.1.0"
+		"vitest": "^5.1.2"
 	},
 	"publishConfig": {
 		"access": "public",
@@ -68,8 +72,29 @@
 	},
 	"size-limit": [
 		{
-			"path": "./src/index.ts",
-			"limit": "2 kb"
+			"name": "auth",
+			"path": "./src/plugins/auth/index.ts",
+			"limit": "1.35 kb"
+		},
+		{
+			"name": "cache",
+			"path": "./src/plugins/cache/index.ts",
+			"limit": "1.45 kb"
+		},
+		{
+			"name": "logger",
+			"path": "./src/plugins/logger/index.ts",
+			"limit": "1.75 kb"
+		},
+		{
+			"name": "notify",
+			"path": "./src/plugins/notify/index.ts",
+			"limit": "900 b"
+		},
+		{
+			"name": "upload-progress",
+			"path": "./src/plugins/upload-progress/index.ts",
+			"limit": "900 b"
 		}
 	]
 }

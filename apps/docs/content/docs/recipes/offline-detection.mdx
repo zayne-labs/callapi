@@ -1,0 +1,28 @@
+---
+title: Offline Detection
+description: Fail fast with a clear error when the device is offline
+---
+
+When the device has no connection, this middleware returns an error response right away instead of waiting for the request to fail.
+
+```ts title="offline.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
+const client = createFetchClient({
+	middlewares: [
+		({ next }) => {
+			if (!navigator.onLine) {
+				return Response.json(
+					{ error: "No internet connection" },
+					{
+						status: 503,
+						headers: { "Content-Type": "application/json" },
+					}
+				);
+			}
+
+			return next();
+		},
+	],
+});
+```

@@ -36,12 +36,14 @@ declare namespace __next_route_internal_types__ {
     | `/api/chat` // ../../../app/api/chat/route.ts
     | `/api/search` // ../../../app/api/search/route.ts
     | `/apple-icon.png` // ../../../app/apple-icon.png
+    | `/blog` // ../../../app/blog/page.tsx
     | `/icon.png` // ../../../app/icon.png
     | `/llms-full.txt` // ../../../app/llms-full.txt/route.ts
     | `/llms.txt` // ../../../app/llms.txt/route.ts
     | `/robots.txt` // ../../../app/robots.ts
     | `/sitemap.xml` // ../../../app/sitemap.ts
   type DynamicRoutes<T extends string = string> = 
+    | `/blog/${SafeSlug<T>}` // ../../../app/blog/[slug]/page.tsx
     | `/docs/${OptionalCatchAllSlug<T>}` // ../../../app/docs/[[...slug]]/page.tsx
     | `/llms.mdx/${OptionalCatchAllSlug<T>}` // ../../../app/llms.mdx/[[...slug]]/route.ts
     | `/llms.mdx/docs/${OptionalCatchAllSlug<T>}` // ../../../app/llms.mdx/docs/[[...slug]]/route.ts
@@ -97,7 +99,7 @@ declare module 'next/link' {
 declare module 'next/navigation' {
   export * from 'next/dist/client/components/navigation.js'
 
-  import type { NavigateOptions, AppRouterInstance as OriginalAppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime.js'
+  import type { NavigateOptions, PrefetchOptions, AppRouterInstance as OriginalAppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime.js'
   import type { RedirectType } from 'next/dist/client/components/redirect-error.js'
   
   interface AppRouterInstance extends OriginalAppRouterInstance {
@@ -114,7 +116,7 @@ declare module 'next/navigation' {
     /**
      * Prefetch the provided href.
      */
-    prefetch<RouteType>(href: __next_route_internal_types__.RouteImpl<RouteType>): void
+    prefetch<RouteType>(href: __next_route_internal_types__.RouteImpl<RouteType>, options?: PrefetchOptions): void
   }
 
   export function useRouter(): AppRouterInstance;

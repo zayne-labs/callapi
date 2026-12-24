@@ -1,11 +1,11 @@
 import { callApi } from "@zayne-labs/callapi";
-import { Image, Link } from "fumadocs-core/framework";
+import { Image } from "fumadocs-core/framework";
 import { GithubInfo } from "fumadocs-ui/components/github-info";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { DocsLayoutProps } from "fumadocs-ui/layouts/spacious";
-import { TagIcon } from "lucide-react";
+import { NewspaperIcon, TagIcon } from "lucide-react";
 import { z } from "zod";
-import { IconBox } from "@/components/common";
+import { IconBox, NavLinkEphemeral } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { source } from "@/lib/source";
 import logo from "@/public/logo.png";
@@ -39,6 +39,24 @@ const getBaseOptions = () => {
 	} satisfies BaseLayoutProps;
 };
 
+export const getBlogOptions = () => {
+	const baseOptions = getBaseOptions();
+
+	return {
+		...baseOptions,
+
+		links: [
+			{ active: "nested-url", text: "Docs", url: "/docs" },
+			{ active: "nested-url", text: "Blog", url: "/blog" },
+		],
+
+		nav: {
+			...baseOptions.nav,
+			url: "/",
+		},
+	} satisfies BaseLayoutProps;
+};
+
 export const getDocsOptions = () => {
 	const npmDataPromise = callApi(`https://registry.npmjs.org/${packageScope}/${packageName}/latest`, {
 		extraFetchOptions: { next: { revalidate: 60 } },
@@ -52,15 +70,21 @@ export const getDocsOptions = () => {
 	return {
 		links: [
 			{
+				icon: <NewspaperIcon />,
+				text: "Blog",
+				url: "/blog",
+			},
+
+			{
 				children: (
-					<Button theme="link" asChild={true}>
-						<Link href="/llms-full.txt" className="text-xs">
+					<NavLinkEphemeral href="/llms-full.txt">
+						<Button theme="link" className="text-xs">
 							<span className="size-4.5">
 								<IconBox icon="material-symbols:robot-2-outline-rounded" className="size-full" />
 							</span>
 							LLMs.txt
-						</Link>
-					</Button>
+						</Button>
+					</NavLinkEphemeral>
 				),
 				type: "custom",
 			},

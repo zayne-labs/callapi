@@ -7,6 +7,8 @@ Validation schemas let you pre-define URL paths and validate the shape of reques
 
 CallApi uses Standard Schema internally, allowing you to bring your own Standard Schema-compliant validator like Zod, Valibot, or ArkType.
 
+If your API has an OpenAPI spec, see [Schema From an OpenAPI Spec](/docs/recipes/openapi-schema) for a way to create the schema from it.
+
 ## Basic Usage
 
 To create a validation schema, you need to import the `defineSchema` function from `@zayne-labs/callapi`.
@@ -116,7 +118,7 @@ const callApi = createFetchClient({
 });
 ```
 
-#### Body Validation
+### Body Validation
 
 The `body` key validates request body data and provides type safety for the request body:
 
@@ -144,7 +146,7 @@ const { data } = await callApi("/products", {
 });
 ```
 
-#### Headers Validation
+### Headers Validation
 
 The `headers` key validates request headers, useful for enforcing required headers or validating header formats:
 
@@ -173,7 +175,7 @@ const { data } = await callApi("/products", {
 });
 ```
 
-#### Meta Validation
+### Meta Validation
 
 The `meta` key validates the meta option, which passes arbitrary metadata through the request lifecycle:
 
@@ -201,7 +203,7 @@ const { data } = await callApi("/analytics", {
 });
 ```
 
-#### Query Parameters
+### Query Parameters
 
 The `query` schema validates query parameters before they're added to the URL:
 
@@ -230,7 +232,7 @@ const { data } = await callApi("/products", {
 });
 ```
 
-#### Dynamic Path Parameters
+### Dynamic Path Parameters
 
 The `params` schema validates URL parameters. You can define dynamic parameters in two ways:
 
@@ -299,7 +301,7 @@ const response3 = await callApi("/products/:id/:category", {
 });
 ```
 
-#### HTTP Method Modifiers
+### HTTP Method Modifiers
 
 You can specify the HTTP method in two ways:
 

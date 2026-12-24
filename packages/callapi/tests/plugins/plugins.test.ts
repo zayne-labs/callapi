@@ -225,27 +225,27 @@ test("Plugin Middleware - multiple plugin middlewares execute in reverse order",
 	const plugin1: CallApiPlugin = {
 		id: "plugin-1",
 		name: "Plugin 1",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
+		middlewares: [
+			async ({ next }) => {
 				executionOrder.push("plugin1-before");
-				const response = await ctx.fetchImpl(input, init);
+				const response = await next();
 				executionOrder.push("plugin1-after");
 				return response;
 			},
-		},
+		],
 	};
 
 	const plugin2: CallApiPlugin = {
 		id: "plugin-2",
 		name: "Plugin 2",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
+		middlewares: [
+			async ({ next }) => {
 				executionOrder.push("plugin2-before");
-				const response = await ctx.fetchImpl(input, init);
+				const response = await next();
 				executionOrder.push("plugin2-after");
 				return response;
 			},
-		},
+		],
 	};
 
 	const client = createFetchClient({
@@ -264,9 +264,7 @@ test("Plugin Middleware - plugin middleware can short-circuit a request", async 
 	const shortCircuitPlugin: CallApiPlugin = {
 		id: "short-circuit-plugin",
 		name: "Short Circuit Plugin",
-		middlewares: {
-			fetchMiddleware: () => () => createMockResponse({ cached: true }),
-		},
+		middlewares: [() => createMockResponse({ cached: true })],
 	};
 
 	const client = createFetchClient({
@@ -288,11 +286,10 @@ test("Plugin Middleware - plugin middleware can modify request and response", as
 	const transformPlugin: CallApiPlugin = {
 		id: "transform-plugin",
 		name: "Transform Plugin",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
-				const response = await ctx.fetchImpl(input, {
-					...init,
-					headers: { ...objectifyHeaders(init?.headers), "X-Modified": "true" },
+		middlewares: [
+			async ({ init, next }) => {
+				const response = await next({
+					init: { headers: { ...objectifyHeaders(init?.headers), "X-Modified": "true" } },
 				});
 				const data = (await response.json()) as Record<string, unknown>;
 
@@ -304,7 +301,7 @@ test("Plugin Middleware - plugin middleware can modify request and response", as
 					}
 				);
 			},
-		},
+		],
 	};
 
 	const client = createFetchClient({
@@ -329,28 +326,33 @@ test("Plugin Middleware - composes plugin middleware with base and instance midd
 	const plugin: CallApiPlugin = {
 		id: "plugin",
 		name: "Plugin",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
+		middlewares: [
+			async ({ next }) => {
 				executionOrder.push("plugin");
-				return ctx.fetchImpl(input, init);
+				return next();
 			},
-		},
+		],
 	};
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
 		plugins: [plugin],
-		fetchMiddleware: (ctx) => async (input, init) => {
-			executionOrder.push("base");
-			return ctx.fetchImpl(input, init);
-		},
+		middlewares: [
+			async ({ next }) => {
+				executionOrder.push("base");
+				return next();
+			},
+		],
 	});
 
 	await client("/users/1", {
-		fetchMiddleware: (ctx) => async (input, init) => {
-			executionOrder.push("instance");
-			return ctx.fetchImpl(input, init);
-		},
+		middlewares: ({ baseMiddlewares }) => [
+			async ({ next }) => {
+				executionOrder.push("instance");
+				return next();
+			},
+			...baseMiddlewares,
+		],
 	});
 
 	expect(executionOrder).toEqual(["instance", "base", "plugin"]);

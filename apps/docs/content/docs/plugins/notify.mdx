@@ -1,0 +1,126 @@
+---
+title: Notify
+description: Show error and success notifications through any toast library
+---
+
+The notify plugin shows notifications for failed and successful requests. You pass it the functions that show them, so it works with any toast library.
+
+## Installation
+
+```package-install
+@zayne-labs/callapi-plugins @zayne-labs/callapi
+```
+
+## Quick Start
+
+```ts title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { notifyPlugin } from "@zayne-labs/callapi-plugins/notify";
+import { toast } from "sonner";
+
+export const callMainApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [notifyPlugin({ notify: { error: toast.error, success: toast.success } })],
+});
+```
+
+Errors are shown by default. To show a success message, turn it on for the request:
+
+```ts
+await callMainApi("/posts", {
+	body: { title: "Hello" },
+	meta: { notify: { success: true } },
+	method: "POST",
+});
+```
+
+## Messages
+
+- **Errors**: for HTTP errors whose `errorData.errors` is an object, every message in it is shown (string or string-array values). If there are none, `error.message` is shown.
+- **Successes**: `data.message`, when it is a string. Nothing is shown when there is no message.
+
+Change either with `errorMessage` and `successMessage`. Pass text, an array to show several messages, or a function:
+
+```ts
+import { isHTTPError } from "@zayne-labs/callapi/utils";
+
+notifyPlugin<{ Data: { title: string }; ErrorData: { detail: string } }>({
+	notify,
+	errorMessage: (error) => (isHTTPError(error) ? error.errorData.detail : error.message),
+	successMessage: (data) => `Saved ${data.title}`,
+});
+```
+
+Text is handy on a single request:
+
+```ts
+await callMainApi("/password", {
+	body: { password },
+	meta: { notify: { success: true, successMessage: "Password saved" } },
+	method: "POST",
+});
+```
+
+To type the plugin's options, pass a type with any of these keys:
+
+- `Data`: the response data passed to `successMessage`
+- `ErrorData`: the error data passed to `errorMessage`
+- `RouteKey`: the routes allowed in `endpoints`
+- `PageRoute`: the pages allowed in `routesInclude` and `routesExclude`
+
+Wrap the type in `GetNotifyPluginContext` to get an error when a key is misspelled:
+
+```ts
+import { notifyPlugin, type GetNotifyPluginContext } from "@zayne-labs/callapi-plugins/notify";
+
+type NotifyContext = GetNotifyPluginContext<{
+	ErrorData: { detail: string };
+	RouteKey: keyof typeof routes;
+}>;
+
+notifyPlugin<NotifyContext>({ notify });
+```
+
+If you already have a type made with `GetCallApiContext`, you can pass that instead.
+
+## Skipping notifications
+
+```ts
+notifyPlugin<{ RouteKey: keyof typeof routes }>({
+	notify,
+	endpointsToSkip: [
+		// == Don't toast session checks on any page
+		{ endpoints: ["@get/session"], on: "error" },
+		// == Don't toast profile requests while on the settings pages
+		{ endpoints: ["@get/profile"], on: "errorAndSuccess", routesInclude: ["/settings/**"] },
+	],
+	errorsToSkip: ["AbortError"],
+	// == A denied read shows its own screen, so only toast denied writes
+	errorsToSkipCondition: (error, { options }) =>
+		options.initURL?.startsWith("@get/") && error.message === "Permission denied",
+});
+```
+
+Pass your schema's route keys as `RouteKey` so TypeScript checks the values in `endpoints`. Each one is compared with the URL you passed to the client, such as `@get/session`.
+
+`routesInclude` and `routesExclude` are compared with the page the user is on. `/settings/**` matches `/settings` and every page under it. Pass `PageRoute` to check them against your pages.
+
+With the [auth plugin](/docs/plugins/auth), a `401` that gets fixed is never shown. When the session is over, you see its message once, however many requests failed.
+
+Nothing is shown on the server.
+
+## Options
+
+All options can be overridden per request under `meta.notify`. Options on the request win over the plugin's, so `errorAndSuccess: false` on a request turns off both kinds of notification.
+
+| Option                  | Type                                                       | Default                        |
+| ----------------------- | ---------------------------------------------------------- | ------------------------------ |
+| `notify`                | `{ error(message), success(message) }`                     | —                              |
+| `error`                 | `boolean`                                                  | `true`                         |
+| `success`               | `boolean`                                                  | `false`                        |
+| `errorAndSuccess`       | `boolean` – fallback for both                              | —                              |
+| `endpointsToSkip`       | `Array<{ endpoints, on, routesInclude?, routesExclude? }>` | —                              |
+| `errorsToSkip`          | error names, e.g. `"HTTPError"`, `"AbortError"`            | —                              |
+| `errorsToSkipCondition` | `(error, { options, request }) => boolean \| undefined`    | —                              |
+| `errorMessage`          | `string \| string[] \| ((error) => string \| string[])`    | `errorData.errors` / `message` |
+| `successMessage`        | `string \| string[] \| ((data) => string \| string[])`     | `data.message`                 |

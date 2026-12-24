@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import type { SearchToolType } from "@/lib/chat/tools/search";
 import type { SearchSourceToolType } from "@/lib/chat/tools/searchSource";
 
-// eslint-disable-next-line react-refresh/only-export-components -- Re-exports the @fumadocs/ai-chat pieces the layout uses
 export { AIChatPanel, useAIChat } from "@fumadocs/ai-chat";
 
 export type ChatUIMessage = UIMessage<

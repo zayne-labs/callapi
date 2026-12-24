@@ -5,7 +5,7 @@ const isDevMode = process.env.NODE_ENV === "development";
 const commonOptions = {
 	clean: true,
 	dts: true,
-	entry: ["src/index.ts", "src/plugins/*/index.ts"],
+	entry: ["src/plugins/*/index.ts"],
 	ignoreWatch: [".turbo"],
 	platform: "neutral",
 	sourcemap: !isDevMode,

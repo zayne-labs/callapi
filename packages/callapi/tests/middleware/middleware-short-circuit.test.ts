@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { createFetchClient } from "../../src/createFetchClient";
-import type { Middlewares } from "../../src/middlewares";
+import type { Middleware } from "../../src/middlewares";
 import type { CallApiPlugin } from "../../src/plugins";
 import { expectSuccessResult } from "../test-setup/assertions";
 import { createFetchMock, createMockResponse } from "../test-setup/fetch-mock";
 import { mockUser } from "../test-setup/fixtures";
 
-type FetchMiddleware = Middlewares["fetchMiddleware"];
+type FetchMiddleware = Middleware;
 
 test("middleware can return response without calling fetchImpl", async () => {
 	using mockFetch = createFetchMock();
@@ -15,7 +15,7 @@ test("middleware can return response without calling fetchImpl", async () => {
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		fetchMiddleware: () => () => cachedResponse,
+		middlewares: [() => cachedResponse],
 	});
 
 	const result = await client("/users/1");
@@ -32,7 +32,7 @@ test("plugin middleware can short-circuit request", async () => {
 	const mockingPlugin: CallApiPlugin = {
 		id: "mocking-plugin",
 		name: "Mocking Plugin",
-		middlewares: { fetchMiddleware: () => () => mockResponse },
+		middlewares: [() => mockResponse],
 	};
 
 	const client = createFetchClient({
@@ -50,14 +50,14 @@ test("plugin middleware can short-circuit request", async () => {
 test("per-request middleware can short-circuit request", async () => {
 	using mockFetch = createFetchMock();
 
-	const offlineResponse = createMockResponse({ offline: true }, 200);
+	const offlineResponse = createMockResponse({ offline: true });
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
 	});
 
 	const result = await client("/users/1", {
-		fetchMiddleware: () => () => offlineResponse,
+		middlewares: [() => offlineResponse],
 	});
 
 	expectSuccessResult(result);
@@ -70,23 +70,23 @@ test("short-circuit stops middleware chain execution", async () => {
 	using mockFetch = createFetchMock();
 	const executionOrder: string[] = [];
 
-	const shortCircuitMiddleware: FetchMiddleware = () => () => {
+	const shortCircuitMiddleware: FetchMiddleware = () => {
 		executionOrder.push("short-circuit");
 		return createMockResponse({ shortCircuited: true });
 	};
 
-	const baseMiddleware: FetchMiddleware = (ctx) => async (input, init) => {
+	const baseMiddleware: FetchMiddleware = async ({ next }) => {
 		executionOrder.push("base");
-		return ctx.fetchImpl(input, init);
+		return next();
 	};
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		fetchMiddleware: baseMiddleware,
+		middlewares: [baseMiddleware],
 	});
 
 	await client("/users/1", {
-		fetchMiddleware: shortCircuitMiddleware,
+		middlewares: [shortCircuitMiddleware],
 	});
 
 	// Per-request executes first and short-circuits (doesn't call base)
@@ -98,7 +98,7 @@ test("conditional short-circuiting based on request URL", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const cacheMiddleware: FetchMiddleware = (ctx) => async (input, init) => {
+	const cacheMiddleware: FetchMiddleware = async ({ input, next }) => {
 		const url = input instanceof Request ? input.url : input.toString();
 
 		// Short-circuit for cached endpoints
@@ -107,12 +107,12 @@ test("conditional short-circuiting based on request URL", async () => {
 		}
 
 		// Pass through for non-cached endpoints
-		return ctx.fetchImpl(input, init);
+		return next();
 	};
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		fetchMiddleware: cacheMiddleware,
+		middlewares: [cacheMiddleware],
 	});
 
 	// Cached endpoint - should short-circuit
@@ -132,19 +132,19 @@ test("middleware can short-circuit based on request method", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const methodMiddleware: FetchMiddleware = (ctx) => async (input, init) => {
+	const methodMiddleware: FetchMiddleware = async ({ init, next }) => {
 		// Short-circuit GET requests with cached response
 		if (init?.method === "GET") {
 			return createMockResponse({ cached: true, method: "GET" });
 		}
 
 		// Pass through other methods
-		return ctx.fetchImpl(input, init);
+		return next();
 	};
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		fetchMiddleware: methodMiddleware,
+		middlewares: [methodMiddleware],
 	});
 
 	// GET request - should short-circuit
@@ -164,7 +164,7 @@ test("middleware can short-circuit based on headers", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const headerMiddleware: FetchMiddleware = (ctx) => async (input, init) => {
+	const headerMiddleware: FetchMiddleware = async ({ init, next }) => {
 		const headers = new Headers(init?.headers);
 
 		// Short-circuit if offline mode header is present
@@ -172,12 +172,12 @@ test("middleware can short-circuit based on headers", async () => {
 			return createMockResponse({ offline: true });
 		}
 
-		return ctx.fetchImpl(input, init);
+		return next();
 	};
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		fetchMiddleware: headerMiddleware,
+		middlewares: [headerMiddleware],
 	});
 
 	// With offline header - should short-circuit

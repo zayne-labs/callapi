@@ -4,9 +4,9 @@ description: How is CallApi different from other existing fetching libraries?
 icon: GitCompareArrows
 ---
 
-CallApi is not a React Query, SWR, Apollo, or framework loader replacement. Those handle caching and server state.
+CallApi works anywhere you make an HTTP request: browsers, Node.js 18+, Deno, Bun and edge workers, with any framework. Use it on its own, or as the fetcher for [React Query](/docs/integrations/react-query), SWR or a framework loader, which handle caching and server state.
 
-CallApi sits lower. It is for the HTTP call itself which covers:
+It covers the HTTP call itself:
 
 - Building the URL
 - Sending the request
@@ -21,7 +21,7 @@ CallApi sits lower. It is for the HTTP call itself which covers:
 
 CallApi is built around four core principles:
 
-1. **Lightweight:** Under 6KB. Zero dependencies. Pure ESM.
+1. **Lightweight:** About 7KB gzipped. Zero dependencies. Pure ESM.
 2. **Simple:** Based on Fetch API, and close enough to `fetch` that it does not feel like learning another client from scratch.
 3. **Type-safe:** Types can come from schemas, validators, or manual generics.
 4. **Extensible:** Hooks and plugins are there when the base client is not enough.
@@ -46,7 +46,7 @@ Approximate minified + gzipped sizes.
 
 | Feature                             | Raw fetch          | Axios              | Ky                      | Ofetch                 | CallApi                        |
 | ----------------------------------- | ------------------ | ------------------ | ----------------------- | ---------------------- | ------------------------------ |
-| Size                                | 0KB                | ~13KB              | ~5KB                    | ~8KB                   | &lt;6KB                        |
+| Size                                | 0KB                | ~13KB              | ~5KB                    | ~8KB                   | ~7KB                           |
 | API style                           | Platform primitive | Custom HTTP client | Chainable fetch wrapper | `$fetch` style wrapper | Fetch-like client              |
 | Fetch-based                         | Yes                | No                 | Yes                     | Yes                    | Yes                            |
 | Default result shape                | Response           | Throws/response    | Throws/body helpers     | Throws/body            | `{ data, error, response }`    |
@@ -62,7 +62,9 @@ Approximate minified + gzipped sizes.
 
 ## Raw Fetch
 
-Raw fetch is fine until the same request code starts showing up everywhere.
+CallApi takes the same URL and options as fetch, so you can use it from the very first request. A single call is already shorter, because parsing and error handling are done for you.
+
+With fetch:
 
 ```ts
 const baseURL = process.env.NEXT_PUBLIC_API_URL;
@@ -82,20 +84,23 @@ With CallApi:
 ```ts
 import { callApi } from "@zayne-labs/callapi";
 
-const { data: users, error } = await callApi("/api/users", {
+const { data, error } = await callApi("/api/users", {
 	baseURL: process.env.NEXT_PUBLIC_API_URL,
 });
 
 if (error) {
 	console.error(error.message, error.errorData);
+	return;
 }
+
+console.log(data);
 ```
 
-Keep raw fetch if the wrapper stays tiny. Use CallApi when that wrapper starts growing retries, parsing, validation, auth, dedupe, and shared error handling.
+The fetch version also throws when the network fails, or when the error body isn't JSON. With CallApi, both end up in `error`.
 
 ## Axios
 
-Axios is still fine. It just has its own request and response model, while CallApi stays closer to fetch.
+CallApi covers what most apps use Axios for, such as base clients, interceptors and timeouts, at about half the size. It also uses the standard fetch options and `Response`, so there is no separate request model to learn.
 
 ### What CallApi Adds Here
 
@@ -160,17 +165,17 @@ const { data: user, error } = await callApi("@post/users", {
 </Tab>
 </Tabs>
 
-Stick with Axios if the app is deeply built around it. CallApi makes more sense when you want fetch plus the request-layer pieces you would otherwise add yourself.
+Already using Axios? The two can run side by side, so you can move one endpoint at a time. The [Migration Guide](/docs/migration-guide#from-axios) shows how.
 
 ## Ky
 
-Ky is the closest comparison if you only care about size and fetch support. It is also a smaller mental model: chain the request, call `.json<T>()`, move on.
+Ky is also a small wrapper around fetch. CallApi keeps calls just as short, without chaining `.json<T>()`, and adds validation, dedupe and plugins for about 2KB more.
 
 ### What CallApi Adds Here
 
 - Ky's `.json<T>()` is a type assertion. CallApi can infer from a schema and validate at runtime.
 - Request dedupe, plugins, URL params, and result modes are in CallApi.
-- CallApi fits better when the request layer needs shared behavior, not just nicer syntax.
+- Expected API errors come back in `error`, so you don't need a `try/catch` around each call.
 
 <Tabs items={["Ky", "CallApi"]}>
 <Tab value="Ky">
@@ -212,26 +217,26 @@ const { data: user } = await callApi("/users/:id", {
 </Tab>
 </Tabs>
 
-Use Ky when you want the smaller tool. Use CallApi when you want the request lifecycle handled in one place.
+A small script only needs `callApi(url)`. As the app grows, you add retries, schemas or plugins to the same client instead of switching tools.
 
 ## Ofetch
 
-Ofetch and CallApi are close. Ofetch fits especially well if you already use Nuxt or other UnJS tools.
+Ofetch and CallApi share a similar style: one function, parsed responses and base clients. CallApi is not tied to an ecosystem, so it works the same in Nuxt as it does in any other framework.
 
 ### What CallApi Adds Here
 
-- Validation, dedupe, and plugin-style extension are not the main things Ofetch is solving.
+- Schema validation, request dedupe, and plugins are built in.
 - Ofetch throws by default. CallApi defaults to a result object, which is easier for expected API errors like validation failures.
 - CallApi puts params, query, schemas, hooks, result modes, and request defaults on the same request model.
 
-| Area                    | Ofetch             | CallApi                                     |
-| ----------------------- | ------------------ | ------------------------------------------- |
-| Basic fetch wrapper     | Yes                | Yes                                         |
-| Nuxt/UnJS ecosystem fit | Strong             | Neutral                                     |
-| Default error behavior  | Throws             | Returns structured result unless configured |
-| Schema validation       | Manual             | Built in                                    |
-| Dedupe                  | Manual             | Built in                                    |
-| Plugins                 | Manual composition | Plugin API                                  |
+| Area                   | Ofetch             | CallApi                                     |
+| ---------------------- | ------------------ | ------------------------------------------- |
+| Basic fetch wrapper    | Yes                | Yes                                         |
+| Nuxt/UnJS integration  | Built into Nuxt    | Works in any framework                      |
+| Default error behavior | Throws             | Returns structured result unless configured |
+| Schema validation      | Manual             | Built in                                    |
+| Dedupe                 | Manual             | Built in                                    |
+| Plugins                | Manual composition | Plugin API                                  |
 
 <Tabs items={["Ofetch", "CallApi"]}>
 <Tab value="Ofetch">

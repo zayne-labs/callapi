@@ -35,8 +35,10 @@ import type {
 	ThrowOnErrorBoolean,
 } from "./types/conditional-types";
 import type {
+	DefaultBaseMiddlewareArray,
 	DefaultCallApiContext,
 	DefaultMetaObject,
+	DefaultMiddlewareArray,
 	DefaultPluginArray,
 	DefaultThrowOnError,
 } from "./types/default-types";
@@ -51,8 +53,7 @@ import type {
 	GetBaseSchemaConfig,
 	GetBaseSchemaRoutes,
 } from "./types/options-types";
-import type { AnyFunction } from "./types/type-helpers";
-import { getFullAndNormalizedURL } from "./url";
+import { getFullAndNormalizedURL, isUnresolvableRelativeURL } from "./url";
 import {
 	createCombinedSignal,
 	createTimeoutSignal,
@@ -61,6 +62,7 @@ import {
 	getHeaders,
 	getMethod,
 	getResolvedHeaders,
+	logInDebugMode,
 	splitConfig,
 } from "./utils/common";
 import { HTTPError } from "./utils/external/error";
@@ -93,6 +95,7 @@ export const createFetchClientWithContext = <
 		TBaseResponseType extends ResponseTypeType = ResponseTypeType,
 		const TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig = BaseCallApiSchemaAndConfig,
 		const TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
+		const TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
 		TBaseMeta extends DefaultMetaObject = DefaultMetaObject,
 		TComputedBaseSchemaConfig extends CallApiSchemaConfig = GetBaseSchemaConfig<TBaseSchemaAndConfig>,
 		TComputedBaseSchemaRoutes extends BaseCallApiSchemaRoutes =
@@ -103,7 +106,8 @@ export const createFetchClientWithContext = <
 			TBaseErrorData,
 			TBaseResultMode,
 			TBaseMeta,
-			TBasePluginArray
+			TBasePluginArray,
+			TBaseMiddlewareArray
 		>,
 	>(
 		initBaseConfig: BaseCallApiConfig<
@@ -115,7 +119,8 @@ export const createFetchClientWithContext = <
 			TBaseResponseType,
 			TBaseMeta,
 			TBaseSchemaAndConfig,
-			TBasePluginArray
+			TBasePluginArray,
+			TBaseMiddlewareArray
 		> = {} as never
 	) => {
 		const $LocalRequestInfoCache: RequestInfoCache = new Map();
@@ -140,6 +145,8 @@ export const createFetchClientWithContext = <
 			>,
 			TBody extends InferSchemaOutput<TSchema["body"], Body> = InferSchemaOutput<TSchema["body"], Body>,
 			const TPluginArray extends CallApiPlugin[] = TBasePluginArray,
+			const TMiddlewareArray extends DefaultMiddlewareArray<TComputedBaseCallApiContext> =
+				DefaultMiddlewareArray<TComputedBaseCallApiContext>,
 			TComputedData = InferSchemaOutput<TSchema["data"], GetResponseType<TData, TResponseType>>,
 			TComputedErrorData = InferSchemaOutput<
 				TSchema["errorData"],
@@ -151,7 +158,8 @@ export const createFetchClientWithContext = <
 				TComputedErrorData,
 				TResultMode,
 				TSchema,
-				TPluginArray
+				TPluginArray,
+				TBaseMiddlewareArray | TMiddlewareArray
 			>,
 			TComputedResult = CallApiResult<TComputedData, TComputedErrorData, TResultMode, TThrowOnError>,
 		>(
@@ -170,45 +178,32 @@ export const createFetchClientWithContext = <
 				TCurrentRouteSchemaKey,
 				TBody,
 				TBasePluginArray,
-				TPluginArray
+				TPluginArray,
+				TBaseMiddlewareArray,
+				TMiddlewareArray
 			>
 		): Promise<TComputedResult> => {
 			const [fetchOptions, extraOptions] = splitConfig<CallApiExtraOptions>(initConfig);
 
 			const initURLString = initURL.toString();
 
-			const resolvedBaseConfig =
-				isFunction(initBaseConfig) ?
-					initBaseConfig({
-						initURL: initURLString,
-						options: extraOptions,
-						request: fetchOptions,
-					})
-				:	initBaseConfig;
-
-			const baseConfig = resolvedBaseConfig as Exclude<BaseCallApiConfig, AnyFunction>;
+			const baseConfig = initBaseConfig as BaseCallApiConfig;
 			const config = initConfig as CallApiConfig;
 
 			const [baseFetchOptions, baseExtraOptions] = splitConfig<BaseCallApiExtraOptions>(baseConfig);
 
-			const shouldSkipAutoMergeForOptions =
-				baseExtraOptions.skipAutoMergeFor === "all" || baseExtraOptions.skipAutoMergeFor === "options";
-
-			const shouldSkipAutoMergeForRequest =
-				baseExtraOptions.skipAutoMergeFor === "all" || baseExtraOptions.skipAutoMergeFor === "request";
-
 			// == Merged Extra Options
 			const mergedExtraOptions = {
 				...baseExtraOptions,
-				...(!shouldSkipAutoMergeForOptions && extraOptions),
+				...extraOptions,
 			};
 
 			// == Merged Request Options
 			const mergedRequestOptions = {
 				...baseFetchOptions,
 				...baseFetchOptions.extraFetchOptions,
-				...(!shouldSkipAutoMergeForRequest && fetchOptions),
-				...(!shouldSkipAutoMergeForRequest && fetchOptions.extraFetchOptions),
+				...fetchOptions,
+				...fetchOptions.extraFetchOptions,
 			} satisfies CallApiRequestOptions;
 
 			const initURLResult = getCurrentRouteSchemaKeyAndMainInitURL({
@@ -238,7 +233,6 @@ export const createFetchClientWithContext = <
 
 			const { fullURL, normalizedInitURL } = getFullAndNormalizedURL({
 				baseURL: resolvedOptions.baseURL,
-				debugMode: resolvedOptions.debugMode,
 				initURL: resolvedInitURL,
 				params: resolvedOptions.params,
 				query: resolvedOptions.query,
@@ -247,11 +241,20 @@ export const createFetchClientWithContext = <
 			const options = {
 				...resolvedOptions,
 				...resolvedHooks,
-				...resolvedMiddlewares,
 				fullURL,
 				initURL: resolvedInitURL,
 				initURLNormalized: normalizedInitURL,
+				middlewares: resolvedMiddlewares,
 			} satisfies CallApiExtraOptions;
+
+			if (isUnresolvableRelativeURL(fullURL)) {
+				logInDebugMode({
+					level: "warn",
+					options,
+					reason: "Relative URLs can't be resolved on the server. Set an absolute `baseURL`.",
+					request: resolvedRequest,
+				});
+			}
 
 			const dedupeStrategy = options.dedupeStrategy ?? extraOptionDefaults.dedupeStrategy;
 
@@ -359,7 +362,7 @@ export const createFetchClientWithContext = <
 
 				const fetchApi = getFetchImpl({
 					customFetchImpl: options.customFetchImpl,
-					fetchMiddleware: options.fetchMiddleware,
+					middlewares: options.middlewares,
 					requestContext: readyRequestContext,
 				});
 
@@ -465,65 +468,56 @@ export const createFetchClientWithContext = <
 				const responseContext: ResponseContext | null =
 					(errorContext.response as Response | null) ? { ...errorContext, data: null } : null;
 
-				if (isValidationErrorInstance(error)) {
-					const hookError =
-						(responseContext && options.onResponse) || options.onValidationError || options.onError ?
-							await executeHooksInCatchBlock(
-								[
-									responseContext && options.onResponse?.(responseContext),
-									options.onValidationError?.(errorContext),
-									options.onError?.(errorContext),
-								],
-								hookInfo
-							)
-						:	null;
+				const getSpecificErrorHook = () => {
+					if (isValidationErrorInstance(error)) {
+						return options.onValidationError;
+					}
 
-					return (hookError ?? (await handleRefetchThenRetryOrGetResult())) as never;
-				}
+					if (isHTTPErrorInstance<TErrorData>(error)) {
+						return options.onResponseError;
+					}
 
-				if (isHTTPErrorInstance<TErrorData>(error)) {
-					const hookError =
-						(responseContext && options.onResponse) || options.onResponseError || options.onError ?
-							await executeHooksInCatchBlock(
-								[
-									responseContext && options.onResponse?.(responseContext),
-									options.onResponseError?.(errorContext),
-									options.onError?.(errorContext),
-								],
-								hookInfo
-							)
-						:	null;
+					return options.onRequestError;
+				};
 
-					return (hookError ?? (await handleRefetchThenRetryOrGetResult())) as never;
-				}
+				if (errorDetails.error.name === "AbortError") {
+					const isCanceledAsDuplicate = newFetchController?.signal.aborted === true;
 
-				if (error instanceof DOMException && error.name === "AbortError") {
-					const message = getAbortErrorMessage();
+					const message = isCanceledAsDuplicate ? getAbortErrorMessage() : errorDetails.error.message;
 
 					errorResult && (errorResult.error.message = message);
 
-					!shouldThrowOnError && console.error(`${error.name}:`, message);
+					const cancelReason =
+						isCanceledAsDuplicate ?
+							"a newer request with the same dedupe key replaced it."
+						:	errorDetails.error.message;
+
+					!shouldThrowOnError
+						&& logInDebugMode({
+							level: "warn",
+							options,
+							reason: `Request canceled: ${cancelReason}`,
+							request,
+						});
 				}
 
-				if (error instanceof DOMException && error.name === "TimeoutError") {
+				if (errorDetails.error.name === "TimeoutError") {
 					const message = `Request timed out after ${options.timeout}ms`;
 
 					errorResult && (errorResult.error.message = message);
 
-					!shouldThrowOnError && console.error(`${error.name}:`, message);
+					!shouldThrowOnError
+						&& logInDebugMode({ level: "error", options, reason: `${message}.`, request });
 				}
 
-				const hookError =
-					(responseContext && options.onResponse) || options.onRequestError || options.onError ?
-						await executeHooksInCatchBlock(
-							[
-								responseContext && options.onResponse?.(responseContext),
-								options.onRequestError?.(errorContext),
-								options.onError?.(errorContext),
-							],
-							hookInfo
-						)
-					:	null;
+				const hookError = await executeHooksInCatchBlock(
+					[
+						responseContext && options.onResponse?.(responseContext),
+						getSpecificErrorHook()?.(errorContext),
+						options.onError?.(errorContext),
+					],
+					hookInfo
+				);
 
 				return (hookError ?? (await handleRefetchThenRetryOrGetResult())) as never;
 
