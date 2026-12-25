@@ -9,7 +9,9 @@ import type { Awaitable } from "@zayne-labs/toolkit-type-helpers";
 import { createMemoryCacheStore, type CacheStore } from "./stores";
 import {
 	defaultGetCacheKey,
+	getEntryAge,
 	getMethodAndURL,
+	isCanceled,
 	isTextResponse,
 	readCacheEntry,
 	saveCacheEntry,
@@ -57,7 +59,13 @@ export type CachePluginOptions = {
 	shouldCache?: (response: Response) => boolean;
 
 	/**
-	 * How long in milliseconds past `maxAge` a stale response can still be served under `stale-while-revalidate`
+	 * Serve the cached response, even if it's stale, when the request fails with a network error, a timeout or a 5xx status
+	 * @default false
+	 */
+	staleIfError?: boolean;
+
+	/**
+	 * How long in milliseconds past `maxAge` a stale response can still be served, under `stale-while-revalidate` or `staleIfError`
 	 * @default Infinity
 	 */
 	staleMaxAge?: number;
@@ -97,6 +105,7 @@ export const cachePlugin = (cacheOptions?: CachePluginOptions) => {
 			maxAge: cacheMeta.maxAge ?? defaultMaxAge,
 			policy: cacheMeta.policy ?? "cache-first",
 			shouldCache: cacheMeta.shouldCache ?? ((response: Response) => response.ok),
+			staleIfError: cacheMeta.staleIfError ?? false,
 			staleMaxAge: cacheMeta.staleMaxAge ?? Infinity,
 			store: cacheMeta.store ?? defaultStore,
 		};
@@ -123,8 +132,16 @@ export const cachePlugin = (cacheOptions?: CachePluginOptions) => {
 			async (ctx) => {
 				const { init, input } = ctx;
 
-				const { getCacheKey, isCacheableMethod, maxAge, policy, shouldCache, staleMaxAge, store } =
-					getCacheMetaAndDerivatives(ctx, [input, init]);
+				const {
+					getCacheKey,
+					isCacheableMethod,
+					maxAge,
+					policy,
+					shouldCache,
+					staleIfError,
+					staleMaxAge,
+					store,
+				} = getCacheMetaAndDerivatives(ctx, [input, init]);
 
 				if (policy === "no-store" || !isCacheableMethod) {
 					return ctx.next();
@@ -151,34 +168,55 @@ export const cachePlugin = (cacheOptions?: CachePluginOptions) => {
 					return response;
 				};
 
-				if (policy === "no-cache") {
-					return fetchAndCache();
-				}
-
-				const cachedEntry = await readCacheEntry(store, cacheKey);
+				const cachedEntry = await readCacheEntry({ cacheKey, maxAge, staleMaxAge, store });
 
 				if (!cachedEntry) {
 					return fetchAndCache();
 				}
 
-				const cacheAge = Date.now() - cachedEntry.timestamp;
+				const isFresh = getEntryAge(cachedEntry) <= maxAge;
 
-				const isFresh = cacheAge <= maxAge;
+				const fetchOrServeCached = async () => {
+					if (!staleIfError) {
+						return fetchAndCache();
+					}
 
-				if (isFresh) {
-					return toResponse(cachedEntry);
+					try {
+						const response = await fetchAndCache();
+
+						return response.status >= 500 ? toResponse(cachedEntry) : response;
+					} catch (error) {
+						if (isCanceled(init?.signal)) {
+							throw error;
+						}
+
+						return toResponse(cachedEntry);
+					}
+				};
+
+				switch (policy) {
+					case "cache-first": {
+						return isFresh ? toResponse(cachedEntry) : fetchOrServeCached();
+					}
+
+					case "no-cache": {
+						return fetchOrServeCached();
+					}
+
+					case "stale-while-revalidate": {
+						if (!isFresh) {
+							// == Dropping the request's signal ensures the refetch continues even if the original request is canceled
+							refetchInBackground(cacheKey, () => fetchAndCache({ init: { signal: null } }));
+						}
+
+						return toResponse(cachedEntry);
+					}
+
+					default: {
+						policy satisfies never;
+						throw new Error(`Invalid cache policy: ${policy}`);
+					}
 				}
-
-				const isTooOldToServe = cacheAge > maxAge + staleMaxAge;
-
-				if (policy === "cache-first" || isTooOldToServe) {
-					return fetchAndCache();
-				}
-
-				// == Dropping the request's signal ensures the refetch continues even if the original request is canceled
-				refetchInBackground(cacheKey, () => fetchAndCache({ init: { signal: null } }));
-
-				return toResponse(cachedEntry);
 			},
 		],
 	});

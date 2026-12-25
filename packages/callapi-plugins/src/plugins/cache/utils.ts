@@ -70,17 +70,66 @@ const toCacheEntry = async (response: Response): Promise<CacheEntry> => ({
 	timestamp: Date.now(),
 });
 
+// == Kept as a header because it's still there after the response is cloned
+const cachedAtHeader = "X-CallApi-Cached-At";
+
 export const toResponse = (entry: CacheEntry) => {
+	const headers = new Headers(entry.headers);
+
+	headers.set(cachedAtHeader, String(entry.timestamp));
+
 	return new Response(entry.body, {
-		headers: entry.headers,
+		headers,
 		status: entry.status,
 		statusText: entry.statusText,
 	});
 };
 
-export const readCacheEntry = async (store: CacheStore, cacheKey: string) => {
+/**
+ * @description Tells you whether a response came from the cache, and when it was saved
+ *
+ * @example
+ * ```ts
+ * const { response } = await callApi("/users");
+ *
+ * const { cachedAt, isFromCache } = getCacheInfo(response);
+ * ```
+ */
+export const getCacheInfo = (response: Response | null | undefined) => {
+	const timestamp = response?.headers.get(cachedAtHeader);
+
+	return {
+		cachedAt: timestamp ? new Date(Number(timestamp)) : null,
+		isFromCache: Boolean(timestamp),
+	};
+};
+
+export const isCanceled = (signal: AbortSignal | null | undefined) => {
+	if (!signal?.aborted) {
+		return false;
+	}
+
+	const isTimeout = signal.reason instanceof Error && signal.reason.name === "TimeoutError";
+
+	return !isTimeout;
+};
+
+export const getEntryAge = (entry: CacheEntry) => Date.now() - entry.timestamp;
+
+export const readCacheEntry = async (context: {
+	cacheKey: string;
+	maxAge: number;
+	staleMaxAge: number;
+	store: CacheStore;
+}) => {
+	const { cacheKey, maxAge, staleMaxAge, store } = context;
+
 	try {
-		return await store.get(cacheKey);
+		const entry = await store.get(cacheKey);
+
+		const isTooOldToServe = entry && getEntryAge(entry) > maxAge + staleMaxAge;
+
+		return isTooOldToServe ? null : entry;
 	} catch {
 		// == A broken store counts as a cache miss, so the request still goes through
 		return null;

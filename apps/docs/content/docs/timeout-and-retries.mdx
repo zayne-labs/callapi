@@ -39,38 +39,42 @@ This sends the request up to four times: once, plus three retries.
 
 ### What gets retried
 
-| What went wrong                      | Retried?                                                          |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| Network error                        | Yes                                                               |
-| Error status, such as `404` or `500` | Yes, unless you [limit the status codes](#choosing-what-to-retry) |
-| Response doesn't match its schema    | Yes                                                               |
-| Timed out                            | No                                                                |
-| Canceled                             | No                                                                |
+| What went wrong                                          | Retried? |
+| -------------------------------------------------------- | -------- |
+| Network error                                            | Yes      |
+| `408`, `409`, `425`, `429`, `500`, `502`, `503` or `504` | Yes      |
+| Any other error status, such as `404`                    | No       |
+| Response doesn't match its schema                        | No       |
+| Timed out                                                | No       |
+| Canceled                                                 | No       |
 
-Only `GET` and `POST` requests are retried by default.
+Only `GET` requests are retried by default. You can [change both the methods and the status codes](#choosing-what-to-retry).
 
 <Callout type="warning">
 	Retrying a `POST` can create something twice, if the server handled the first request but its response
-	got lost. To retry only `GET` requests, set `retryMethods: ["GET"]`.
+	got lost. Only add `POST` to `retryMethods` when sending the same request twice is safe.
 </Callout>
 
 ### Choosing what to retry
 
 A request is only retried when it passes all of these:
 
-| Option             | Default           | Retries when                                                                        |
-| ------------------ | ----------------- | ----------------------------------------------------------------------------------- |
-| `retryAttempts`    | `0`               | There are attempts left                                                             |
-| `retryMethods`     | `["GET", "POST"]` | The request's method is in the list                                                 |
-| `retryStatusCodes` | `[]`              | The status is in the list. An empty list allows all, and network errors always pass |
-| `retryCondition`   | Always `true`     | Your function returns `true`                                                        |
+| Option             | Default                                    | Retries when                                                                        |
+| ------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `retryAttempts`    | `0`                                        | There are attempts left                                                             |
+| `retryMethods`     | `["GET"]`                                  | The request's method is in the list                                                 |
+| `retryStatusCodes` | `[408, 409, 425, 429, 500, 502, 503, 504]` | The status is in the list. An empty list allows all, and network errors always pass |
+| `retryCondition`   | Always `true`                              | Your function returns `true`                                                        |
 
-For example, to only retry when the server is busy or broken:
+For example, to also retry `PUT` requests, but only when the server is busy:
 
 ```ts title="api.ts"
-const { data } = await callApi("/users", {
+const { data } = await callApi("/users/1", {
+	method: "PUT",
+	body: { name: "John" },
 	retryAttempts: 3,
-	retryStatusCodes: [429, 500, 502, 503, 504],
+	retryMethods: ["GET", "PUT"],
+	retryStatusCodes: [429, 503],
 });
 ```
 
@@ -103,12 +107,25 @@ const { data } = await callApi("/users", {
 });
 ```
 
-For full control, pass a function to `retryDelay`. It gets the retry number, starting at 1. This one adds a random amount, so that many clients don't all retry at the same moment:
+For full control, pass a function to `retryDelay`. It gets the same context as `onRetry`, including the `response`, the `error` and `retryAttemptCount`, which starts at 1. This one adds a random amount, so that many clients don't all retry at the same moment:
 
 ```ts title="api.ts"
 const { data } = await callApi("/users", {
 	retryAttempts: 5,
-	retryDelay: (attemptCount) => attemptCount * 1000 + Math.random() * 500,
+	retryDelay: ({ retryAttemptCount }) => retryAttemptCount * 1000 + Math.random() * 500,
+});
+```
+
+Servers often send a `Retry-After` header with a `429`, to say how many seconds to wait. This one follows it, and waits one second when it's missing:
+
+```ts title="api.ts"
+const { data } = await callApi("/users", {
+	retryAttempts: 3,
+	retryDelay: ({ response }) => {
+		const retryAfterSeconds = Number(response?.headers.get("Retry-After"));
+
+		return retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : 1000;
+	},
 });
 ```
 

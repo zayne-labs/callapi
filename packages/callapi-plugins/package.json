@@ -79,7 +79,7 @@
 		{
 			"name": "cache",
 			"path": "./src/plugins/cache/index.ts",
-			"limit": "1.45 kb"
+			"limit": "1.75 kb"
 		},
 		{
 			"name": "logger",

@@ -10,7 +10,9 @@ import {
 	createLocalStorageCacheStore,
 	createMemoryCacheStore,
 	defineCacheStore,
+	getCacheInfo,
 	type CacheEntry,
+	type CachePluginOptions,
 } from "./index";
 
 const createCountingFetch = () => {
@@ -472,4 +474,148 @@ test("Cache Plugin - skips signed-in requests where the token can't be hashed", 
 	expect(fetchMock).toHaveBeenCalledTimes(3);
 
 	vi.unstubAllGlobals();
+});
+
+const createFailingClient = async (context: { fail: typeof fetch; options?: CachePluginOptions }) => {
+	const { fail, options } = context;
+
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		plugins: [cachePlugin({ maxAge: 1000, staleIfError: true, ...options })],
+	});
+
+	mockNow(0);
+	await client("/users");
+
+	mockNow(5000);
+	globalThis.fetch = vi.fn(fail);
+
+	return client;
+};
+
+const failWithNetworkError = () => Promise.reject(new TypeError("Failed to fetch"));
+
+const failWhenAborted: typeof fetch = (_input, init) => {
+	return new Promise((_resolve, reject) => {
+		init?.signal?.addEventListener("abort", () => reject(init.signal?.reason as Error));
+	});
+};
+
+test.each([
+	{ fail: failWithNetworkError, name: "network errors" },
+	{
+		fail: () => Promise.resolve(createMockErrorResponse({ message: "Down" }, 503)),
+		name: "5xx responses",
+	},
+])("Cache Plugin - staleIfError serves the stale response on $name", async ({ fail }) => {
+	using ignoredMockFetch = createFetchMock();
+	createCountingFetch();
+
+	const client = await createFailingClient({ fail });
+
+	const { data, error, response } = await client("/users");
+
+	expect(error).toBeNull();
+	expect(data).toEqual({ version: 1 });
+	expect(getCacheInfo(response)).toEqual({ cachedAt: new Date(0), isFromCache: true });
+});
+
+test("Cache Plugin - staleIfError also works with the no-cache policy", async () => {
+	using ignoredMockFetch = createFetchMock();
+	const fetchMock = createCountingFetch();
+
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		plugins: [cachePlugin({ policy: "no-cache", staleIfError: true })],
+	});
+
+	await client("/users");
+	const { data: newData } = await client("/users");
+
+	expect(newData).toEqual({ version: 2 });
+	expect(fetchMock).toHaveBeenCalledTimes(2);
+
+	globalThis.fetch = vi.fn(failWithNetworkError);
+
+	const { data } = await client("/users");
+
+	expect(data).toEqual({ version: 2 });
+});
+
+test("Cache Plugin - staleIfError keeps 4xx errors and responses past staleMaxAge", async () => {
+	using ignoredMockFetch = createFetchMock();
+	createCountingFetch();
+
+	const signedOutClient = await createFailingClient({
+		fail: () => Promise.resolve(createMockErrorResponse({ message: "Signed out" }, 401)),
+	});
+
+	const signedOutResult = await signedOutClient("/users");
+
+	expect(signedOutResult.response?.status).toBe(401);
+
+	createCountingFetch();
+
+	const expiredClient = await createFailingClient({
+		fail: failWithNetworkError,
+		options: { staleMaxAge: 1000 },
+	});
+
+	const expiredResult = await expiredClient("/users");
+
+	expect(expiredResult.error?.name).toBe("TypeError");
+});
+
+test("Cache Plugin - staleIfError is off by default", async () => {
+	using ignoredMockFetch = createFetchMock();
+	createCountingFetch();
+
+	const client = await createFailingClient({
+		fail: failWithNetworkError,
+		options: { staleIfError: undefined },
+	});
+
+	const { error } = await client("/users");
+
+	expect(error?.name).toBe("TypeError");
+});
+
+test("Cache Plugin - staleIfError covers timeouts, but not canceled requests", async () => {
+	using ignoredMockFetch = createFetchMock();
+	createCountingFetch();
+
+	const client = await createFailingClient({ fail: failWhenAborted });
+
+	const timedOutResult = await client("/users", { timeout: 20 });
+
+	expect(timedOutResult.data).toEqual({ version: 1 });
+
+	const controller = new AbortController();
+	const promise = client("/users", { signal: controller.signal });
+
+	setTimeout(() => controller.abort(), 20);
+
+	const canceledResult = await promise;
+
+	expect(canceledResult.error?.name).toBe("AbortError");
+});
+
+test("Cache Plugin - getCacheInfo tells cached and new responses apart", async () => {
+	using ignoredMockFetch = createFetchMock();
+	createCountingFetch();
+
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		plugins: [cachePlugin()],
+	});
+
+	mockNow(500);
+	const newResult = await client("/users");
+	const cachedResult = await client("/users");
+	const clonedResult = await client("/users", { cloneResponse: true });
+
+	expect(getCacheInfo(newResult.response)).toEqual({ cachedAt: null, isFromCache: false });
+	expect(getCacheInfo(cachedResult.response)).toEqual({ cachedAt: new Date(500), isFromCache: true });
+	expect(getCacheInfo(clonedResult.response).isFromCache).toBe(true);
+	expect(getCacheInfo(null)).toEqual({ cachedAt: null, isFromCache: false });
 });

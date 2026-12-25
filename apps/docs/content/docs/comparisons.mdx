@@ -21,7 +21,7 @@ It covers the HTTP call itself:
 
 CallApi is built around four core principles:
 
-1. **Lightweight:** About 7KB gzipped. Zero dependencies. Pure ESM.
+1. **Lightweight:** About 8KB gzipped. Zero dependencies. Pure ESM.
 2. **Simple:** Based on Fetch API, and close enough to `fetch` that it does not feel like learning another client from scratch.
 3. **Type-safe:** Types can come from schemas, validators, or manual generics.
 4. **Extensible:** Hooks and plugins are there when the base client is not enough.
@@ -42,23 +42,47 @@ These are the things that usually make a small fetch helper keep growing.
 
 ## Comparison Table
 
-Approximate minified + gzipped sizes.
+CallApi has retries, dedupe, schemas, typed routes and plugins in one small package, so you don't have to add them yourself:
 
-| Feature                             | Raw fetch          | Axios              | Ky                      | Ofetch                 | CallApi                        |
-| ----------------------------------- | ------------------ | ------------------ | ----------------------- | ---------------------- | ------------------------------ |
-| Size                                | 0KB                | ~13KB              | ~5KB                    | ~8KB                   | ~7KB                           |
-| API style                           | Platform primitive | Custom HTTP client | Chainable fetch wrapper | `$fetch` style wrapper | Fetch-like client              |
-| Fetch-based                         | Yes                | No                 | Yes                     | Yes                    | Yes                            |
-| Default result shape                | Response           | Throws/response    | Throws/body helpers     | Throws/body            | `{ data, error, response }`    |
-| Content-type aware response parsing | Manual             | Partial            | Yes                     | Yes                    | Yes                            |
-| Request timeout                     | Manual             | Yes                | Yes                     | Yes                    | Yes                            |
-| Retries                             | Manual             | No                 | Yes                     | Yes                    | Yes                            |
-| Request dedupe                      | Manual             | No                 | No                      | No                     | Yes                            |
-| Schema validation                   | Manual             | No                 | No                      | No                     | Yes                            |
-| Type inference from schemas         | Manual             | No                 | No                      | No                     | Yes                            |
-| Hooks/interceptors                  | Manual             | Yes                | Yes                     | Yes                    | Yes                            |
-| Plugin system                       | Manual             | No                 | No                      | No                     | Yes                            |
-| URL params/query helpers            | Manual             | Params only        | Prefix/query helpers    | Query helpers          | Params, query, method prefixes |
+| Feature                             | CallApi                               | Raw fetch                      | Axios              | Ky                      | Ofetch                 |
+| ----------------------------------- | ------------------------------------- | ------------------------------ | ------------------ | ----------------------- | ---------------------- |
+| Size                                | ~8KB                                  | 0KB                            | ~24KB              | ~11KB                   | ~4KB                   |
+| API style                           | Fetch-like client                     | Platform primitive             | Custom HTTP client | Chainable fetch wrapper | `$fetch` style wrapper |
+| Fetch-based                         | Yes                                   | Yes                            | Optional adapter   | Yes                     | Yes                    |
+| When a request fails                | Returns `error`, or throws if you ask | Throws only for network errors | Throws             | Throws                  | Throws                 |
+| Content-type aware response parsing | Yes                                   | Manual                         | Partial            | Yes                     | Yes                    |
+| Request timeout                     | Yes                                   | Manual                         | Yes                | Yes                     | Yes                    |
+| Retries                             | Yes                                   | Manual                         | No                 | Yes                     | Yes                    |
+| Request dedupe                      | Yes                                   | Manual                         | No                 | No                      | No                     |
+| Schema validation                   | Request and response                  | Manual                         | No                 | Response only           | No                     |
+| Typed routes from a schema          | Yes                                   | No                             | No                 | No                      | No                     |
+| Hooks/interceptors                  | Yes                                   | Manual                         | Yes                | Yes                     | Yes                    |
+| Plugin system                       | Yes                                   | Manual                         | No                 | No                      | No                     |
+| Upload and download progress        | Yes                                   | Manual                         | Yes                | Yes                     | No                     |
+| URL helpers                         | Params, query, method prefixes        | Manual                         | Query              | Query                   | Query                  |
+
+Sizes are for the whole package, minified and gzipped, as of December 2026.
+
+## Other Fetch Wrappers
+
+Other wrappers give you some of these features, or leave you to add them one by one. CallApi has them all working together from the first request:
+
+| Feature                      | CallApi                               | Better Fetch                          | Xior                          | Wretch                            |
+| ---------------------------- | ------------------------------------- | ------------------------------------- | ----------------------------- | --------------------------------- |
+| Size                         | ~8KB                                  | ~5KB                                  | ~4KB, plus plugins            | ~2KB, plus addons                 |
+| API style                    | Fetch-like client                     | Fetch-like client                     | Axios-like client             | Chainable fetch wrapper           |
+| When a request fails         | Returns `error`, or throws if you ask | Returns `error`, or throws if you ask | Throws                        | Throws                            |
+| Schema validation            | Request and response                  | Request and response                  | No                            | Manual                            |
+| Typed routes from a schema   | Yes                                   | Yes                                   | No                            | No                                |
+| Retries                      | Yes                                   | Yes                                   | Plugin                        | Middleware                        |
+| Request dedupe               | Yes                                   | No                                    | Plugin, `GET` only by default | Middleware, `GET` only by default |
+| Middlewares                  | Yes                                   | No                                    | Through plugins               | Yes                               |
+| Plugin system                | Yes                                   | Yes                                   | Yes                           | Addons                            |
+| Upload and download progress | Yes                                   | No                                    | Plugin, simulated             | Addon                             |
+
+- **Compared with Better Fetch**, CallApi also cancels or shares duplicate requests, lets you wrap requests with middlewares, and reports upload and download progress.
+- **Compared with Xior**, CallApi types and checks your whole API from one schema, returns errors instead of throwing them, and has retries and dedupe ready without plugins.
+- **Compared with Wretch**, CallApi needs no addons or chaining. Schemas, retries, dedupe and progress are options on the same function call.
 
 ## Raw Fetch
 
@@ -100,7 +124,7 @@ The fetch version also throws when the network fails, or when the error body isn
 
 ## Axios
 
-CallApi covers what most apps use Axios for, such as base clients, interceptors and timeouts, at about half the size. It also uses the standard fetch options and `Response`, so there is no separate request model to learn.
+CallApi covers what most apps use Axios for, such as base clients, interceptors and timeouts, at about a third of the size. It also uses the standard fetch options and `Response`, so there is no separate request model to learn.
 
 ### What CallApi Adds Here
 
@@ -169,12 +193,12 @@ Already using Axios? The two can run side by side, so you can move one endpoint 
 
 ## Ky
 
-Ky is also a small wrapper around fetch. CallApi keeps calls just as short, without chaining `.json<T>()`, and adds validation, dedupe and plugins for about 2KB more.
+CallApi gives you more than Ky in a smaller package: typed routes, dedupe and plugins, with calls that are just as short and no `.json()` to chain.
 
 ### What CallApi Adds Here
 
-- Ky's `.json<T>()` is a type assertion. CallApi can infer from a schema and validate at runtime.
-- Request dedupe, plugins, URL params, and result modes are in CallApi.
+- Describe the body, query, params and response of every route once, and every call is typed and checked. In Ky, you pass a schema to each `.json()` call, and it only covers the response.
+- Request dedupe, plugins, URL params and result modes are built in.
 - Expected API errors come back in `error`, so you don't need a `try/catch` around each call.
 
 <Tabs items={["Ky", "CallApi"]}>
@@ -182,13 +206,19 @@ Ky is also a small wrapper around fetch. CallApi keeps calls just as short, with
 
 ```ts
 import ky from "ky";
+import { z } from "zod";
 
 const api = ky.create({
-	prefixUrl: "https://api.example.com",
+	prefix: "https://api.example.com",
 	retry: 2,
 });
 
-const user = await api.get("users/1").json<User>();
+const userSchema = z.object({
+	id: z.number(),
+	name: z.string(),
+});
+
+const user = await api.get("users/1").json(userSchema);
 ```
 
 </Tab>
@@ -221,7 +251,7 @@ A small script only needs `callApi(url)`. As the app grows, you add retries, sch
 
 ## Ofetch
 
-Ofetch and CallApi share a similar style: one function, parsed responses and base clients. CallApi is not tied to an ecosystem, so it works the same in Nuxt as it does in any other framework.
+If you like Ofetch's style of one function and parsed responses, CallApi feels the same and does much more: typed routes, validation, dedupe, plugins and errors you don't have to catch. It works the same in Nuxt as in any other framework.
 
 ### What CallApi Adds Here
 
@@ -248,10 +278,7 @@ const api = ofetch.create({
 	baseURL: "https://api.example.com",
 	retry: 2,
 	onRequest: ({ options }) => {
-		options.headers = {
-			...options.headers,
-			Authorization: `Bearer ${token}`,
-		};
+		options.headers.set("Authorization", `Bearer ${token}`);
 	},
 });
 

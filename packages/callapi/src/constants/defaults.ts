@@ -43,8 +43,8 @@ export const extraOptionDefaults = {
 	retryCondition: () => true,
 	retryDelay: 1000,
 	retryMaxDelay: 10000,
-	retryMethods: ["GET", "POST"],
-	retryStatusCodes: [],
+	retryMethods: ["GET"],
+	retryStatusCodes: [408, 409, 425, 429, 500, 502, 503, 504],
 	retryStrategy: "linear",
 } as const satisfies CallApiExtraOptions;
 

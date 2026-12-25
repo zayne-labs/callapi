@@ -65,6 +65,34 @@ cachePlugin({
 
 Only one background refetch runs per key at a time. It keeps going even if the request that started it is canceled.
 
+## When a Request Fails
+
+Set `staleIfError` to serve the last cached response when the server is down or the user is offline, instead of an error:
+
+```ts
+cachePlugin({ maxAge: 30_000, staleIfError: true });
+```
+
+It covers network errors, timeouts and `5xx` responses. Errors like `401` or `404`, and requests you cancel, still end as errors. The request isn't retried first, because a cached response counts as a success.
+
+With `policy: "no-cache"`, you always get new data when the server is up, and the cached response when it isn't. To stop serving responses that are too old, set `staleMaxAge`.
+
+## Knowing When a Response Is Cached
+
+`getCacheInfo` tells you whether a response came from the cache, and when it was saved:
+
+```ts
+import { getCacheInfo } from "@zayne-labs/callapi-plugins/cache";
+
+const { data, response } = await callMainApi("/users/me");
+
+const { cachedAt, isFromCache } = getCacheInfo(response);
+
+if (isFromCache) {
+	console.log(`Last updated at ${cachedAt?.toLocaleTimeString()}`);
+}
+```
+
 ## Stores
 
 The default store keeps up to 500 responses in memory and removes the least recently used one when it's full. Change the limit with `createMemoryCacheStore({ maxEntries: 100 })`.
@@ -116,12 +144,13 @@ A store that fails, for example because `localStorage` is full, never fails the 
 
 All options can be overridden per request under `meta.cache`.
 
-| Option        | Type                                                                    | Default                     |
-| ------------- | ----------------------------------------------------------------------- | --------------------------- |
-| `policy`      | `"cache-first" \| "stale-while-revalidate" \| "no-cache" \| "no-store"` | `"cache-first"`             |
-| `maxAge`      | `number` (ms)                                                           | `60_000`                    |
-| `staleMaxAge` | `number` (ms)                                                           | `Infinity`                  |
-| `methods`     | `string[]`                                                              | `["GET"]`                   |
-| `shouldCache` | `(response) => boolean`                                                 | `response.ok`               |
-| `getCacheKey` | `(input, init) => Awaitable<string \| undefined>`                       | see [Cache Key](#cache-key) |
-| `store`       | `CacheStore`                                                            | in-memory store             |
+| Option         | Type                                                                    | Default                     |
+| -------------- | ----------------------------------------------------------------------- | --------------------------- |
+| `policy`       | `"cache-first" \| "stale-while-revalidate" \| "no-cache" \| "no-store"` | `"cache-first"`             |
+| `maxAge`       | `number` (ms)                                                           | `60_000`                    |
+| `staleMaxAge`  | `number` (ms)                                                           | `Infinity`                  |
+| `staleIfError` | `boolean`                                                               | `false`                     |
+| `methods`      | `string[]`                                                              | `["GET"]`                   |
+| `shouldCache`  | `(response) => boolean`                                                 | `response.ok`               |
+| `getCacheKey`  | `(input, init) => Awaitable<string \| undefined>`                       | see [Cache Key](#cache-key) |
+| `store`        | `CacheStore`                                                            | in-memory store             |

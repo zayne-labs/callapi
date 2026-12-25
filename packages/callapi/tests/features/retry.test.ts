@@ -193,6 +193,42 @@ test("Retry Filtering - retries on any error status when retryStatusCodes is emp
 	vi.useRealTimers();
 });
 
+test("Retry Filtering - only retries statuses that may succeed later by default", async () => {
+	using ignoredMockFetch = createFetchMock();
+
+	const client = createTestFetchClient({ debugMode: false, retryAttempts: 1, retryDelay: 1 });
+
+	mockFetchSequence([
+		{ data: { error: "Unavailable" }, status: 503 },
+		{ data: { success: true }, status: 200 },
+	]);
+
+	const { data } = await client("/test");
+
+	expect(data).toEqual({ success: true });
+	expectFetchCallCount(2);
+
+	resetFetchMock();
+	mockFetchSequence([{ data: { error: "Not found" }, status: 404 }]);
+
+	const { error } = await client("/test");
+
+	expect(error).toBeDefined();
+	expectFetchCallCount(1);
+});
+
+test("Retry Filtering - only retries GET requests by default", async () => {
+	using ignoredMockFetch = createFetchMock();
+
+	const client = createTestFetchClient({ debugMode: false, retryAttempts: 1, retryDelay: 1 });
+
+	mockFetchSequence([{ data: { error: "Unavailable" }, status: 503 }]);
+
+	await client("/test", { method: "POST" });
+
+	expectFetchCallCount(1);
+});
+
 test("Retry Filtering - respects allowed retry methods", async () => {
 	using ignoredMockFetch = createFetchMock();
 	vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -311,7 +347,7 @@ test("Retry Strategies - linear retry strategy uses custom delay function correc
 	using ignoredMockFetch = createFetchMock();
 	vi.useFakeTimers({ shouldAdvanceTime: true });
 
-	const delayFn = vi.fn((attemptCount: number) => attemptCount * 500);
+	const delayFn = vi.fn((ctx: { retryAttemptCount: number }) => ctx.retryAttemptCount * 500);
 
 	const client = createTestFetchClient({
 		debugMode: false,
@@ -332,8 +368,13 @@ test("Retry Strategies - linear retry strategy uses custom delay function correc
 	await promise;
 
 	expect(delayFn).toHaveBeenCalledTimes(2);
-	expect(delayFn).toHaveBeenCalledWith(1);
-	expect(delayFn).toHaveBeenCalledWith(2);
+	expect(delayFn).toHaveBeenCalledWith(
+		expect.objectContaining({
+			response: expect.objectContaining({ status: 500 }),
+			retryAttemptCount: 1,
+		})
+	);
+	expect(delayFn).toHaveBeenCalledWith(expect.objectContaining({ retryAttemptCount: 2 }));
 
 	vi.useRealTimers();
 });
@@ -427,6 +468,31 @@ test("Retry Delay - uses retryDelay even when a Retry-After header is sent", asy
 
 	expect(elapsed).toBeGreaterThanOrEqual(100);
 	expect(elapsed).toBeLessThan(1000);
+	expectFetchCallCount(2);
+	vi.useRealTimers();
+});
+
+test("Retry Delay - a function can follow the Retry-After header", async () => {
+	using ignoredMockFetch = createFetchMock();
+	vi.useFakeTimers({ shouldAdvanceTime: true });
+
+	const client = createTestFetchClient({
+		debugMode: false,
+		retryAttempts: 1,
+		retryDelay: ({ response }) => Number(response?.headers.get("Retry-After")) * 1000,
+	});
+
+	mockFetchSequence([
+		{ data: { error: "Rate limited" }, headers: { "Retry-After": "2" }, status: 429 },
+		{ data: { success: true }, status: 200 },
+	]);
+
+	const startTime = Date.now();
+	const promise = client("/test");
+	await vi.runAllTimersAsync();
+	await promise;
+
+	expect(Date.now() - startTime).toBeGreaterThanOrEqual(2000);
 	expectFetchCallCount(2);
 	vi.useRealTimers();
 });

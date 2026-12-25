@@ -1,5 +1,10 @@
 import { extraOptionDefaults } from "./constants/defaults";
-import { executeHooksInCatchBlock, type ErrorContext, type ExecuteHookInfo } from "./hooks";
+import {
+	executeHooksInCatchBlock,
+	type ErrorContext,
+	type ExecuteHookInfo,
+	type RetryContext,
+} from "./hooks";
 import type { MethodUnion } from "./types/conditional-types";
 import type { CallApiConfig, CallApiResultLoose } from "./types/options-types";
 import { defineEnum, type AnyNumber, type Awaitable, type UnmaskType } from "./types/type-helpers";
@@ -49,10 +54,12 @@ export interface RetryOptions<TErrorData> {
 	retryCondition?: RetryCondition<TErrorData>;
 
 	/**
-	 * Delay between retries in milliseconds
+	 * Delay between retries in milliseconds, or a function that returns it.
+	 *
+	 * The function gets the same context as `onRetry`, so it can use the response, the error or the retry number
 	 * @default 1000
 	 */
-	retryDelay?: number | ((currentAttemptCount: number) => number);
+	retryDelay?: number | ((context: RetryContext<{ ErrorData: TErrorData }>) => number);
 
 	/**
 	 * Maximum delay in milliseconds. Only applies to exponential strategy
@@ -62,12 +69,13 @@ export interface RetryOptions<TErrorData> {
 
 	/**
 	 * HTTP methods that are allowed to retry
-	 * @default ["GET", "POST"]
+	 * @default ["GET"]
 	 */
 	retryMethods?: MethodUnion[];
 
 	/**
-	 * HTTP status codes that trigger a retry
+	 * HTTP status codes that trigger a retry. An empty list allows all of them
+	 * @default [408, 409, 425, 429, 500, 502, 503, 504]
 	 */
 	retryStatusCodes?: RetryStatusCodes[];
 
@@ -97,6 +105,11 @@ export const createRetryManager = (ctx: RetryManagerContext) => {
 
 	// eslint-disable-next-line ts-eslint/no-deprecated -- Allowed for internal use
 	const currentRetryAttemptCount = options["~retryAttemptCount"] ?? 1;
+
+	const retryContext = {
+		...errorContext,
+		retryAttemptCount: currentRetryAttemptCount,
+	} satisfies RetryContext;
 
 	const shouldAttemptRetry = async () => {
 		if (request.signal?.aborted) {
@@ -134,13 +147,12 @@ export const createRetryManager = (ctx: RetryManagerContext) => {
 	const getDelay = () => {
 		const retryStrategy = options.retryStrategy ?? extraOptionDefaults.retryStrategy;
 
+		const retryDelay = options.retryDelay ?? extraOptionDefaults.retryDelay;
+
+		const resolvedRetryDelay = isFunction(retryDelay) ? retryDelay(retryContext) : retryDelay;
+
 		switch (retryStrategy) {
 			case "exponential": {
-				const retryDelay = options.retryDelay ?? extraOptionDefaults.retryDelay;
-
-				const resolvedRetryDelay =
-					isFunction(retryDelay) ? retryDelay(currentRetryAttemptCount) : retryDelay;
-
 				const maxDelay = options.retryMaxDelay ?? extraOptionDefaults.retryMaxDelay;
 
 				const exponentialDelay = resolvedRetryDelay * 2 ** (currentRetryAttemptCount - 1);
@@ -148,12 +160,7 @@ export const createRetryManager = (ctx: RetryManagerContext) => {
 				return Math.min(exponentialDelay, maxDelay);
 			}
 			case "linear": {
-				const retryDelay = options.retryDelay ?? extraOptionDefaults.retryDelay;
-
-				const resolveRetryDelay =
-					isFunction(retryDelay) ? retryDelay(currentRetryAttemptCount) : retryDelay;
-
-				return resolveRetryDelay;
+				return resolvedRetryDelay;
 			}
 			default: {
 				throw new Error(`Invalid retry strategy: ${retryStrategy}`);
@@ -163,10 +170,7 @@ export const createRetryManager = (ctx: RetryManagerContext) => {
 
 	const handleRetry = async () => {
 		if (await shouldAttemptRetry()) {
-			const hookError = await executeHooksInCatchBlock(
-				[options.onRetry?.({ ...errorContext, retryAttemptCount: currentRetryAttemptCount })],
-				hookInfo
-			);
+			const hookError = await executeHooksInCatchBlock([options.onRetry?.(retryContext)], hookInfo);
 
 			if (hookError) {
 				return hookError;
