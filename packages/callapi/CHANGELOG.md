@@ -1,5 +1,11 @@
 # @zayne-labs/callapi
 
+## 2.0.1
+
+### Patch Changes
+
+- 99df396: 🔥 Removed `defineMiddlewareWithContext`. To add typed options along with a middleware, use a plugin made with `definePluginWithContext`, which takes the same `middlewares` array
+
 ## 2.0.0
 
 ### Major Changes
