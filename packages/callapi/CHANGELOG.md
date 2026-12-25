@@ -1,5 +1,11 @@
 # @zayne-labs/callapi
 
+## 2.1.1
+
+### Patch Changes
+
+- 9cb99de: 📝 The docs have moved to [callapi.zaynelabs.name.ng](https://callapi.zaynelabs.name.ng). The README links now point there, and both packages have more npm keywords
+
 ## 2.1.0
 
 ### Minor Changes
