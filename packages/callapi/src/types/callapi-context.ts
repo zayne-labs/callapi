@@ -1,3 +1,4 @@
+import type { InferMiddlewareArrayExtraOptions } from "../middlewares";
 import type { CallApiPlugin, InferPluginArrayExtraOptions, InferPluginArrayMetaFromTag } from "../plugins";
 import type { ResultModeType } from "../result";
 import type { CallApiSchema, InferSchemaOutput } from "../validation";
@@ -73,10 +74,12 @@ export type ResolveBaseCallApiContext<
 	TResultMode extends ResultModeType,
 	TMeta extends DefaultMetaObject,
 	TPluginArray extends readonly CallApiPlugin[],
+	TMiddlewareArray extends readonly unknown[],
 > = {
 	Data: TData;
 	ErrorData: TErrorData;
-	InferredExtraOptions: InferPluginArrayExtraOptions<TPluginArray>
+	InferredExtraOptions: InferMiddlewareArrayExtraOptions<TMiddlewareArray>
+		& InferPluginArrayExtraOptions<TPluginArray>
 		& TCallApiContext["InferredExtraOptions"];
 	Meta: InferMetaFromTag<TMeta, unknown>
 		& InferPluginArrayMetaFromTag<TPluginArray>
@@ -91,10 +94,12 @@ export type ResolveCallApiContext<
 	TResultMode extends ResultModeType,
 	TSchema extends CallApiSchema,
 	TPluginArray extends readonly CallApiPlugin[],
+	TMiddlewareArray extends readonly unknown[],
 > = {
 	Data: TData;
 	ErrorData: TErrorData;
-	InferredExtraOptions: InferPluginArrayExtraOptions<TPluginArray>
+	InferredExtraOptions: InferMiddlewareArrayExtraOptions<TMiddlewareArray>
+		& InferPluginArrayExtraOptions<TPluginArray>
 		& TCallApiContext["InferredExtraOptions"];
 	Meta: InferSchemaOutput<
 		TSchema["meta"],

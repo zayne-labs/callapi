@@ -29,7 +29,7 @@ import { mockError } from "../test-setup/fixtures";
 test("isHTTPError correctly identifies HTTPError instances", () => {
 	const httpError = new HTTPError({
 		errorData: mockError,
-		response: createMockErrorResponse(mockError, 400),
+		response: createMockErrorResponse(mockError),
 		defaultHTTPErrorMessage: "Default message",
 	});
 
@@ -59,7 +59,7 @@ test("isHTTPError returns false for non-HTTPError instances", () => {
 test("isHTTPErrorInstance correctly identifies HTTPError instances using static method", () => {
 	const httpError = new HTTPError({
 		errorData: mockError,
-		response: createMockErrorResponse(mockError, 400),
+		response: createMockErrorResponse(mockError),
 		defaultHTTPErrorMessage: "Default message",
 	});
 

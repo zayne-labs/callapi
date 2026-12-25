@@ -1,0 +1,234 @@
+---
+title: Plugins
+description: Package reusable behavior and add it to any client
+---
+
+A plugin bundles behavior that you'd otherwise repeat in every client, such as attaching a token or logging requests. It can contain hooks, middlewares, setup code and its own options.
+
+## Official Plugins
+
+| Plugin                                           | What it does                                            |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| [Auth](/docs/plugins/auth)                       | Attaches the token and refreshes the session on a `401` |
+| [Cache](/docs/plugins/cache)                     | Caches responses                                        |
+| [Logger](/docs/plugins/logger)                   | Logs requests, responses and errors                     |
+| [Notify](/docs/plugins/notify)                   | Shows errors and successes through your toast library   |
+| [Upload Progress](/docs/plugins/upload-progress) | Tracks upload progress in every browser                 |
+
+## Quick Start
+
+Write a plugin with `definePlugin`, then add it to a client:
+
+```ts twoslash title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { definePlugin } from "@zayne-labs/callapi/utils";
+
+const requestIdPlugin = definePlugin({
+	id: "request-id",
+	name: "Request ID",
+
+	hooks: {
+		onRequest: ({ request }) => {
+			request.headers["X-Request-Id"] = crypto.randomUUID();
+		},
+	},
+});
+
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [requestIdPlugin],
+});
+```
+
+Every request from `callApi` now sends an `X-Request-Id` header.
+
+## What a Plugin Can Contain
+
+| Property                           | Use it to                                               |
+| ---------------------------------- | ------------------------------------------------------- |
+| `id` and `name`                    | Identify the plugin. Both are required                  |
+| [`setup`](#setup)                  | Change the URL, options or request before anything else |
+| [`hooks`](#hooks)                  | React to a stage of the request, such as an error       |
+| [`middlewares`](#middleware)       | Wrap the request, to change it, time it or skip it      |
+| [Its own options](#adding-options) | Let requests configure the plugin                       |
+
+### Setup
+
+`setup` runs first, before any hooks. Return only the parts you want to change:
+
+```ts twoslash title="plugins.ts"
+import { definePlugin } from "@zayne-labs/callapi/utils";
+
+const platformPlugin = definePlugin({
+	id: "platform",
+	name: "Platform",
+
+	setup: ({ request }) => ({
+		request: {
+			...request,
+			headers: { ...request.headers, "X-Platform": "web" },
+		},
+	}),
+});
+```
+
+You can return `request`, `options` and `initURL`. Each one replaces the current value, so spread the old one to keep the rest.
+
+### Hooks
+
+Plugins can use every [hook](/docs/hooks). They run in addition to the hooks on the client and the request:
+
+```ts twoslash title="plugins.ts"
+import { definePlugin } from "@zayne-labs/callapi/utils";
+
+const errorLogPlugin = definePlugin({
+	id: "error-log",
+	name: "Error Log",
+
+	hooks: {
+		onError: ({ error, options }) => {
+			console.error(`${options.initURL} failed:`, error.message);
+		},
+	},
+});
+```
+
+To share a value between hooks, pass a function that returns them. It runs once per attempt, so each request gets its own `startTime`:
+
+```ts twoslash title="plugins.ts"
+import { definePlugin } from "@zayne-labs/callapi/utils";
+
+const timingPlugin = definePlugin({
+	id: "timing",
+	name: "Timing",
+
+	hooks: ({ initURL }) => {
+		const startTime = Date.now();
+
+		return {
+			onResponse: () => {
+				console.log(`${initURL} took ${Date.now() - startTime}ms`);
+			},
+		};
+	},
+});
+```
+
+### Middleware
+
+Use a [middleware](/docs/middlewares) when the plugin needs to control the request, not just react to it. This one answers with an error response when the user is offline:
+
+```ts twoslash title="plugins.ts"
+import { definePlugin } from "@zayne-labs/callapi/utils";
+
+const offlinePlugin = definePlugin({
+	id: "offline",
+	name: "Offline",
+
+	middlewares: [
+		(ctx) => {
+			if (!navigator.onLine) {
+				return Response.json({ message: "You are offline" }, { status: 503 });
+			}
+
+			return ctx.next();
+		},
+	],
+});
+```
+
+Like `hooks`, `middlewares` can also be a function that returns the array.
+
+## Adding Options
+
+A plugin can add its own options to the client. Describe them in a type, then define the plugin with `definePluginWithContext`. Here, `apiVersion` can be set on the client or on a request:
+
+```ts twoslash title="api.ts"
+import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
+import { definePluginWithContext } from "@zayne-labs/callapi/utils";
+
+type ApiVersionContext = GetCallApiContext<{
+	InferredExtraOptions: { apiVersion?: "v1" | "v2" };
+}>;
+
+const apiVersionPlugin = definePluginWithContext<ApiVersionContext>()({
+	id: "api-version",
+	name: "API Version",
+
+	hooks: {
+		onRequest: ({ options, request }) => {
+			request.headers["X-API-Version"] = options.apiVersion ?? "v1";
+		},
+	},
+});
+
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [apiVersionPlugin],
+	apiVersion: "v2",
+});
+
+// Sends v2, from the client
+await callApi("/users");
+
+// Sends v1, from the request
+await callApi("/users", { apiVersion: "v1" });
+```
+
+To type `meta` as well, add a `Meta` field next to `InferredExtraOptions`.
+
+If the plugin adds options but never reads them itself, you can use `definePlugin` with these helpers instead:
+
+```ts twoslash title="plugins.ts"
+import { definePlugin, extraOptionsHelper, metaHelper } from "@zayne-labs/callapi/utils";
+
+const auditPlugin = definePlugin({
+	id: "audit",
+	name: "Audit",
+	extraOptionsDef: extraOptionsHelper<{ auditLabel?: string }>(),
+	metaDef: metaHelper<{ actor?: string }>(),
+});
+```
+
+## Order
+
+Plugins run in the order you list them. Here's what happens with `plugins: [a, b]`:
+
+```text title="Order"
+a: setup
+b: setup
+a: onRequest
+b: onRequest
+your onRequest
+  your middlewares
+    a: middlewares
+    b: middlewares
+      (request is sent)
+```
+
+So plugin hooks run before yours, while plugin middlewares run after yours. That gives your own code the last word on the options, and the first look at the request.
+
+If a plugin's middleware returns a response without calling `next()`, the middlewares listed after it don't run, and the request isn't sent. The other plugins' hooks still run with that response. So list a plugin that can skip requests, such as [cache](/docs/plugins/cache), after any whose middleware must always run.
+
+## Changing Plugins for One Request
+
+Plugins on the base config run for every request. A request can set its own `plugins` to change that:
+
+| On the request                                                  | What runs                              |
+| --------------------------------------------------------------- | -------------------------------------- |
+| Nothing                                                         | The base plugins                       |
+| `plugins: [requestPlugin]`                                      | Only `requestPlugin`                   |
+| `plugins: ({ basePlugins }) => [...basePlugins, requestPlugin]` | The base plugins, then `requestPlugin` |
+| `plugins: []`                                                   | None                                   |
+
+An array **replaces** the base plugins. To keep them, pass a function:
+
+```ts title="api.ts"
+const { data } = await callApi("/users", {
+	plugins: ({ basePlugins }) => [...basePlugins, timingPlugin],
+});
+```
+
+## Types
+
+<auto-type-table path="../../../lib/callapi-options.ts" name="CallApiPlugin" />

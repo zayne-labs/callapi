@@ -1,5 +1,18 @@
+import type { RequestContext } from "../hooks";
 import type { CallApiConfig, CallApiExtraOptions } from "../types/options-types";
 import { deterministicHashFn } from "../utils/common";
+import { isObject, isSerializableObject } from "../utils/guards";
+
+const getDefaultDedupeKey = ({ options, request }: RequestContext) => {
+	const body = request.body instanceof URLSearchParams ? request.body.toString() : request.body;
+
+	// == Files and streams can't be compared, so these requests are never treated as duplicates
+	if (isObject(body) && !isSerializableObject(body)) return;
+
+	const requestDetails = { auth: options.auth, request: { ...request, body } };
+
+	return `${options.fullURL}-${deterministicHashFn(requestDetails)}`;
+};
 
 export const extraOptionDefaults = {
 	// Common defaults
@@ -10,8 +23,7 @@ export const extraOptionDefaults = {
 	// Dedupe defaults
 
 	dedupeCacheScopeKey: "default",
-	dedupeKey: (ctx) =>
-		`${ctx.options.fullURL}-${deterministicHashFn({ options: ctx.options, request: ctx.request })}`,
+	dedupeKey: getDefaultDedupeKey,
 	dedupeStrategy: "cancel",
 	defaultHTTPErrorMessage: "Request failed unexpectedly",
 

@@ -101,7 +101,7 @@ test("ResultMode - resultMode 'fetchApi' skips data and errorData schema validat
 	expect(errorDataValidator).not.toHaveBeenCalled();
 
 	// Test with error response
-	mockFetch.mockResolvedValue(createMockResponse({ error: "failed" }, 400));
+	mockFetch.mockResolvedValue(createMockResponse({ error: "failed" }, { status: 400 }));
 	await callTestApi("https://api.example.com/error", {
 		resultMode: "fetchApi",
 		schema: {
@@ -131,7 +131,7 @@ test("ResultMode - resultMode 'withoutResponse' returns data and error without r
 
 test("ResultMode - resultMode 'all' returns error structure for HTTP errors", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, 404);
+	mockFetchError(mockHTTPError, { status: 404 });
 
 	const result = await callTestApi("https://api.example.com/users/999", {
 		resultMode: "all",
@@ -147,7 +147,7 @@ test("ResultMode - resultMode 'all' returns error structure for HTTP errors", as
 
 test("ResultMode - resultMode 'onlyData' returns null for HTTP errors", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, 404);
+	mockFetchError(mockHTTPError, { status: 404 });
 
 	const result = await callTestApi("https://api.example.com/users/999", {
 		resultMode: "onlyData",
@@ -158,7 +158,7 @@ test("ResultMode - resultMode 'onlyData' returns null for HTTP errors", async ()
 
 test("ResultMode - resultMode 'onlyResponse' returns response for HTTP errors", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, 404);
+	mockFetchError(mockHTTPError, { status: 404 });
 
 	const result = await callTestApi("https://api.example.com/users/999", {
 		resultMode: "onlyResponse",
@@ -170,7 +170,7 @@ test("ResultMode - resultMode 'onlyResponse' returns response for HTTP errors", 
 
 test("ResultMode - resultMode 'fetchApi' returns raw response for HTTP errors", async () => {
 	using mockFetch = createFetchMock();
-	const response = createMockErrorResponse(mockHTTPError, 404);
+	const response = createMockErrorResponse(mockHTTPError, { status: 404 });
 	mockFetch.mockResolvedValue(response);
 
 	const result = await callTestApi("https://api.example.com/users/999", {
@@ -183,7 +183,7 @@ test("ResultMode - resultMode 'fetchApi' returns raw response for HTTP errors", 
 
 test("ResultMode - resultMode 'withoutResponse' returns error without response", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, 404);
+	mockFetchError(mockHTTPError, { status: 404 });
 
 	const result = await callTestApi("https://api.example.com/users/999", {
 		resultMode: "withoutResponse",
@@ -230,7 +230,7 @@ test("ResultMode - resultMode 'onlyData' with throwOnError true returns only dat
 
 test("ResultMode - throwOnError true throws HTTPError instead of returning", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, 404);
+	mockFetchError(mockHTTPError, { status: 404 });
 
 	await expect(
 		callTestApi("https://api.example.com/users/999", {

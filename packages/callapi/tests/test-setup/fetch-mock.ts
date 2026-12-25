@@ -20,11 +20,14 @@ const getStatusText = (status: number): string => {
 	return statusTexts[status] ?? "Unknown";
 };
 
-export const createMockResponse = (
-	data: unknown,
-	status = 200,
-	headers: Record<string, string> = {}
-): Response => {
+type MockResponseOptions = {
+	headers?: Record<string, string>;
+	status?: number;
+};
+
+export const createMockResponse = (data: unknown, options: MockResponseOptions = {}): Response => {
+	const { headers = {}, status = 200 } = options;
+
 	return Response.json(data, {
 		headers: {
 			"Content-Type": "application/json",
@@ -37,28 +40,21 @@ export const createMockResponse = (
 
 export const createMockErrorResponse = (
 	errorData: unknown,
-	status = 400,
-	headers: Record<string, string> = {}
+	options: MockResponseOptions = {}
 ): Response => {
-	return createMockResponse(errorData, status, headers);
+	return createMockResponse(errorData, { status: 400, ...options });
 };
 
-export const mockFetchSuccess = (data: unknown, status = 200, headers: Record<string, string> = {}) => {
-	const response = createMockResponse(data, status, headers);
+export const mockFetchSuccess = (data: unknown, options: MockResponseOptions = {}) => {
+	const response = createMockResponse(data, options);
 	mockFetch.mockResolvedValueOnce(response);
 	return response;
 };
 
-export const mockFetchError = (errorData: unknown, status = 400, headers: Record<string, string> = {}) => {
-	const response = createMockErrorResponse(errorData, status, headers);
+export const mockFetchError = (errorData: unknown, options: MockResponseOptions = {}) => {
+	const response = createMockErrorResponse(errorData, options);
 	mockFetch.mockResolvedValueOnce(response);
 	return response;
-};
-
-export const mockFetchNetworkError = (message = "Network error") => {
-	const error = new TypeError(message);
-	mockFetch.mockRejectedValueOnce(error);
-	return error;
 };
 
 export const mockFetchSequence = (
@@ -70,12 +66,12 @@ export const mockFetchSequence = (
 	}>
 ) => {
 	for (const response of responses) {
-		const { data, error, headers = {}, status = 200 } = response;
+		const { data, error, headers, status } = response;
 
 		if (error) {
 			mockFetch.mockRejectedValueOnce(error);
 		} else {
-			mockFetch.mockResolvedValueOnce(createMockResponse(data, status, headers));
+			mockFetch.mockResolvedValueOnce(createMockResponse(data, { headers, status }));
 		}
 	}
 };

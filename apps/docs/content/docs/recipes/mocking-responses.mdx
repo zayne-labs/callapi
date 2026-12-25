@@ -1,0 +1,34 @@
+---
+title: Mocking Responses
+description: Return fake responses in tests without a mock server
+---
+
+This middleware answers known URLs with fake data and sends everything else to the real network, which is handy in tests and while the backend isn't ready.
+
+```ts title="mock.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
+const mockData = {
+	"/users/1": { id: 1, name: "John" },
+	"/users/2": { id: 2, name: "Jane" },
+};
+
+const client = createFetchClient({
+	middlewares: [
+		(ctx) => {
+			const url = ctx.input.toString();
+
+			// Return mock data without calling fetch
+			if (url in mockData) {
+				return Response.json(mockData[url as keyof typeof mockData], {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+
+			// Fall through to real fetch for unmocked URLs
+			return ctx.next();
+		},
+	],
+});
+```

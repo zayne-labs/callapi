@@ -1,96 +1,126 @@
 import type { RequestContext } from "./hooks";
-import type { CallApiContext } from "./types/callapi-context";
+import { toStreamableRequest } from "./stream";
+import type { CallApiContext, InferExtraOptionsFromTag } from "./types/callapi-context";
 import type { DefaultCallApiContext } from "./types/default-types";
-import type { Awaitable, UnmaskType } from "./types/type-helpers";
+import type { Awaitable, UnionToIntersection, UnmaskType } from "./types/type-helpers";
 
-export type FetchImpl = UnmaskType<
-	(input: string | Request | URL, init?: RequestInit) => Awaitable<Response>
->;
+type FetchInput = UnmaskType<string | Request | URL>;
 
-export type FetchMiddlewareContext<TCallApiContext extends CallApiContext> =
+export type FetchImpl = UnmaskType<(input: FetchInput, init?: RequestInit) => Awaitable<Response>>;
+
+export type NextOptions = {
+	/**
+	 * Fetch implementation to use for this request, instead of `customFetchImpl` or the global fetch.
+	 *
+	 * If several middlewares set one, the first one listed wins.
+	 */
+	fetch?: FetchImpl;
+	/**
+	 * Changes to shallow-merge over the current `init`
+	 */
+	init?: RequestInit;
+	/**
+	 * Replaces the current `input`
+	 */
+	input?: FetchInput;
+};
+
+export type MiddlewareContext<TCallApiContext extends CallApiContext = DefaultCallApiContext> =
 	RequestContext<TCallApiContext> & {
-		fetchImpl: FetchImpl;
+		init: RequestInit | undefined;
+		input: FetchInput;
+		/**
+		 * Runs the rest of the chain, ending with fetch
+		 */
+		next: (options?: NextOptions) => Promise<Response>;
 	};
 
-export interface Middlewares<TCallApiContext extends NoInfer<CallApiContext> = DefaultCallApiContext> {
+export type Middleware<TCallApiContext extends CallApiContext = DefaultCallApiContext> = (
+	context: MiddlewareContext<TCallApiContext>
+) => Awaitable<Response>;
+
+type InferMiddlewareExtraOptions<TMiddleware> =
+	TMiddleware extends unknown ? InferExtraOptionsFromTag<TMiddleware> : never;
+
+export type InferMiddlewareArrayExtraOptions<TMiddlewareArray extends readonly unknown[]> =
+	UnionToIntersection<
+		TMiddlewareArray extends unknown ? InferMiddlewareExtraOptions<TMiddlewareArray[number]> : never
+	>;
+
+export interface MiddlewareOptions<
+	TCallApiContext extends NoInfer<CallApiContext> = DefaultCallApiContext,
+> {
 	/**
-	 * Wraps the fetch implementation to intercept requests at the network layer.
+	 * Functions that wrap the fetch call, to cache, log, short-circuit or change requests.
 	 *
-	 * Takes a context object containing the current fetch function and returns a new fetch function.
-	 * Use it to cache responses, add logging, handle offline mode, or short-circuit requests etc.
-	 * Multiple middleware compose in order: plugins → base config → per-request.
-	 *
-	 * Unlike `customFetchImpl`, middleware can call through to the original fetch.
+	 * The first item in the array runs first, and plugin middlewares run after these.
 	 *
 	 * @example
 	 * ```ts
-	 * // Cache responses
-	 * const cache = new Map();
+	 * middlewares: [
+	 *   async (ctx) => {
+	 *     if (!navigator.onLine) {
+	 *       return Response.json({ message: "You are offline" }, { status: 503 });
+	 *     }
 	 *
-	 * fetchMiddleware: (ctx) => async (input, init) => {
-	 *   const key = input.toString();
-	 *
-	 *   const cachedResponse = cache.get(key);
-	 *
-	 *   if (cachedResponse) {
-	 *	    return cachedResponse.clone();
-	 *   }
-	 *
-	 *   const response = await ctx.fetchImpl(input, init);
-	 *   cache.set(key, response.clone());
-	 *
-	 *   return response;
-	 * }
-	 *
-	 * // Handle offline
-	 * fetchMiddleware: (ctx) => async (...parameters) => {
-	 *   if (!navigator.onLine) {
-	 *     return new Response('{"error": "offline"}', { status: 503 });
-	 *   }
-	 *
-	 *   return ctx.fetchImpl(...parameters);
-	 * }
+	 *     return ctx.next();
+	 *   },
+	 * ]
 	 * ```
 	 */
-	fetchMiddleware?: (context: FetchMiddlewareContext<TCallApiContext>) => FetchImpl;
+	middlewares?: Array<Middleware<TCallApiContext>>;
 }
 
-export const getMiddlewareRegistriesAndKeys = () => {
-	type MiddlewareRegistries = Required<{
-		[Key in keyof Middlewares]: Set<Middlewares[Key]>;
-	}>;
-
-	const middlewareRegistries: MiddlewareRegistries = {
-		fetchMiddleware: new Set(),
+export const composeMiddlewares = (context: {
+	fetchImpl: FetchImpl;
+	middlewares: Middleware[];
+	requestContext: RequestContext;
+}) => {
+	type MiddlewareRunContext = {
+		fetchOverride?: FetchImpl;
+		index: number;
+		init: RequestInit | undefined;
+		input: FetchInput;
 	};
 
-	const middlewareRegistryKeys = Object.keys(middlewareRegistries) as Array<keyof Middlewares>;
+	const { fetchImpl, middlewares, requestContext } = context;
 
-	return { middlewareRegistries, middlewareRegistryKeys };
-};
+	const runMiddleware = (runContext: MiddlewareRunContext): Awaitable<Response> => {
+		const { fetchOverride, index, init, input } = runContext;
 
-export const composeMiddlewaresFromArray = (
-	middlewareArray: Array<Middlewares[keyof Middlewares] | undefined>
-) => {
-	let composedMiddleware: Middlewares[keyof Middlewares];
+		const currentMiddleware = middlewares[index];
 
-	for (const currentMiddleware of middlewareArray) {
-		if (!currentMiddleware) continue;
+		if (!currentMiddleware) {
+			const resolvedFetchImpl = fetchOverride ?? fetchImpl;
 
-		const previousMiddleware = composedMiddleware;
+			// == Built last, so middlewares get the original body, and each `next()` call sends a new stream
+			const responsePromise = resolvedFetchImpl(
+				input,
+				toStreamableRequest({ ...requestContext, init })
+			);
 
-		if (!previousMiddleware) {
-			composedMiddleware = currentMiddleware;
-			continue;
+			return responsePromise;
 		}
 
-		composedMiddleware = (context) => {
-			const prevFetchImpl = previousMiddleware(context);
-			const fetchImpl = currentMiddleware({ ...context, fetchImpl: prevFetchImpl });
-
-			return fetchImpl;
+		const next: MiddlewareContext["next"] = async (nextOptions = {}) => {
+			return runMiddleware({
+				// == The first one set wins, so a request's middleware can override a plugin's fetch
+				fetchOverride: fetchOverride ?? nextOptions.fetch,
+				index: index + 1,
+				init: nextOptions.init ? { ...init, ...nextOptions.init } : init,
+				input: nextOptions.input ?? input,
+			});
 		};
-	}
 
-	return composedMiddleware;
+		return currentMiddleware({
+			...requestContext,
+			init,
+			input,
+			next,
+		});
+	};
+
+	const resolvedFetchImpl: FetchImpl = (input, init) => runMiddleware({ index: 0, init, input });
+
+	return resolvedFetchImpl;
 };

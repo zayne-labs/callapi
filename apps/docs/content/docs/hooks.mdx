@@ -1,382 +1,342 @@
 ---
 title: Hooks
-description: Learn how to use hooks in CallApi
+description: Run code at each stage of a request
 ---
 
-Hooks are callback functions that let you observe and react to events during the request lifecycle. They're perfect for logging, metrics, error handling, and other side effects that don't need to control the request flow.
+Hooks are functions that CallApi calls at each stage of a request. Use them for logging, setting headers, showing messages, or reacting to errors.
 
 <Callout type="info">
-	**Hooks vs Middleware:** Hooks observe events, so naturally their return values are ignored. Middleware
-	on the other hand, controls execution flow and can modify or replace operations. Use hooks for side
-	effects, middleware for control flow. See [Middleware](/docs/middlewares) for details.
+	**Hooks vs Middleware:** Hooks react to what happens, so their return values are ignored. To decide
+	whether a request is sent, or to return a different response, use [middleware](/docs/middlewares).
 </Callout>
 
-<Callout type="info">
-	You can configure hook execution using `hooksExecutionMode` (parallel vs sequential). Plugin hooks
-	always execute before main hooks.
-</Callout>
+## Adding Hooks
 
-```ts twoslash title="example.ts"
+Add hooks to the base config to run them for every request, or to a single request:
+
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
 const callApi = createFetchClient({
-	baseURL: "http://localhost:3000",
+	baseURL: "https://api.example.com",
 
-	onRequest: (ctx) => {
-		// Do something with context object
+	onRequest: ({ request }) => {
+		request.headers["X-App"] = "dashboard";
 	},
-	onRequestReady: (ctx) => {
-		// Do something with context object
-	},
-	onRequestError: (ctx) => {
-		// Do something with context object
-	},
-	onResponse: (ctx) => {
-		// Do something with context object
-	},
-	onResponseError: (ctx) => {
-		// Do something with context object
-	},
-	onValidationError: (ctx) => {
-		// Do something with context object
-	},
-	onError: (ctx) => {
-		// Do something with context object
-	},
-	onSuccess: (ctx) => {
-		// Do something with context object
-	},
-	onRetry: (ctx) => {
-		// Do something with context object
-	},
-	onRequestStream: (ctx) => {
-		// Do something with context object
-	},
-	onResponseStream: (ctx) => {
-		// Do something with context object
+
+	onError: ({ error, options }) => {
+		console.error(`${options.initURL} failed:`, error.message);
 	},
 });
 
-callApi("/api/data", {
-	onRequest: (ctx) => {},
-	onRequestReady: (ctx) => {},
-	onRequestError: (ctx) => {},
-	onResponse: (ctx) => {},
-	onResponseError: (ctx) => {},
-	onValidationError: (ctx) => {},
-	onError: (ctx) => {},
-	onSuccess: (ctx) => {},
-	onRetry: (ctx) => {},
-	onRequestStream: (ctx) => {},
-	onResponseStream: (ctx) => {},
+await callApi("/users", {
+	onSuccess: ({ data }) => console.log(data),
 });
 ```
 
-## What hooks are available and when do they run?
+[Plugins](/docs/plugins) can add hooks too.
 
-### Request Phase Hooks
+Hooks can be async. CallApi waits for them to finish before it moves on:
 
-#### onRequest
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onRequest: async ({ options }) => {
+		options.auth = await getToken();
+	},
+});
+```
 
-This hook is called before the final request processing (body serialization, authentication, etc.) but after URL resolution. You can use this to add headers, handle authentication, or modify request configuration.
+## Available Hooks
 
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
+| Hook                                      | Runs                                      |
+| ----------------------------------------- | ----------------------------------------- |
+| [`onRequest`](#onrequest)                 | Before the request is prepared            |
+| [`onRequestReady`](#onrequestready)       | Right before the request is sent          |
+| [`onRequestStream`](#onrequeststream)     | As the request body uploads               |
+| [`onResponseStream`](#onresponsestream)   | As the response body downloads            |
+| [`onSuccess`](#onsuccess)                 | After a successful response               |
+| [`onResponse`](#onresponse)               | After any response, successful or not     |
+| [`onRequestError`](#onrequesterror)       | When the request fails without a response |
+| [`onResponseError`](#onresponseerror)     | When the server returns an error status   |
+| [`onValidationError`](#onvalidationerror) | When the data doesn't match its schema    |
+| [`onError`](#onerror)                     | After any of the errors above             |
+| [`onRetry`](#onretry)                     | Before a failed request is tried again    |
 
-const client = createFetchClient({
-	onRequest: ({ request, options }) => {
-		// Add auth header
+### onRequest
+
+Runs before CallApi serializes the body and adds the auth header, so this is the place to change the request.
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onRequest: ({ options, request }) => {
 		options.auth = localStorage.getItem("token");
+		request.headers["X-Request-ID"] = crypto.randomUUID();
+	},
+});
+```
 
-		// Add custom headers
-		request.headers["X-Custom-ID"] = "123";
+### onRequestReady
 
-		// Add environment header based on baseURL
-		if (options.fullURL?.includes("api.dev")) {
-			request.headers["X-Environment"] = "development";
+Runs once the request is final, including the auth header and serialized body. Use it to inspect or log what is about to be sent.
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onRequestReady: ({ request }) => {
+		console.log(request.headers, request.body);
+	},
+});
+```
+
+### onRequestStream
+
+Runs as the request body uploads. See [Stream events](#stream-events) for what `event` contains.
+
+```ts title="api.ts"
+await callApi("/upload", {
+	method: "POST",
+	body: file,
+	onRequestStream: ({ event }) => {
+		console.log(`Uploaded ${event.progress.toFixed(1)}%`);
+	},
+});
+```
+
+<Callout type="warning">
+	This hook needs streaming request bodies. Chromium browsers support them only over HTTP/2 or later, and
+	Firefox and Safari only in recent versions. Elsewhere, the hook may never run or the request may fail.
+	For upload progress in every browser, use the [upload progress plugin](/docs/plugins/upload-progress).
+</Callout>
+
+### onResponseStream
+
+Runs as the response body downloads. See [Stream events](#stream-events) for what `event` contains.
+
+```ts title="api.ts"
+const { data } = await callApi("/reports/large.pdf", {
+	responseType: "blob",
+	onResponseStream: ({ event }) => {
+		console.log(`Downloaded ${event.progress.toFixed(1)}%`);
+	},
+});
+```
+
+### onSuccess
+
+Runs after a successful response, with the parsed `data`.
+
+```ts title="api.ts"
+await callApi("/users", {
+	method: "POST",
+	body: newUser,
+	onSuccess: ({ data }) => {
+		toast.success(`Created ${data.name}`);
+	},
+});
+```
+
+### onResponse
+
+Runs after every response, whether it succeeded or not. `data` is set on success and `error` on failure.
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onResponse: ({ options, request, response }) => {
+		console.log(`${request.method} ${options.initURL} - ${response?.status}`);
+	},
+});
+```
+
+### onRequestError
+
+Runs when the request fails without a response, such as a network error or a timeout.
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onRequestError: ({ error }) => {
+		if (error.name === "TimeoutError") {
+			toast.error("The server took too long to respond");
 		}
 	},
 });
 ```
 
-#### onRequestReady
+### onResponseError
 
-This hook is called just before the HTTP request is sent and after the request has been fully processed internally (including auth headers and body serialization). Use this when you need to inspect or log the final request state.
+Runs when the server responds with an error status, such as `404` or `500`.
 
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onRequestReady: ({ request }) => {
-		// Final check of the request object
-		console.log("Final Headers:", request.headers);
-		console.log("Final Body:", request.body);
-	},
-});
-```
-
-#### onRequestStream
-
-This hook is called during request body streaming, useful for tracking upload progress.
-
-```ts title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onRequestStream: ({ event }) => {
-		// Access stream progress information
-		console.log(`Upload progress: ${event.progress}%`);
-		console.log(`Bytes transferred: ${event.transferredBytes}`);
-		console.log(`Total bytes: ${event.totalBytes}`);
-
-		// Access the current chunk being streamed
-		// event.chunk is a Uint8Array
-	},
-});
-
-// Example: Uploading a large file
-const fileInput = document.querySelector('input[type="file"]');
-const file = fileInput?.files?.[0];
-
-if (file) {
-	await client("/api/upload", {
-		method: "POST",
-		body: file,
-		onRequestStream: ({ event }) => {
-			updateUploadProgress(event.progress);
-		},
-	});
-}
-```
-
-#### onRequestError
-
-This hook is called when the request fails before reaching the server. You can use it to handle network errors, timeouts, etc.
-
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onRequestError: ({ error, request, options }) => {
-		if (error.name === "TimeoutError") {
-			console.error(`Request timeout: ${options.initURL}`);
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onResponseError: ({ error, response }) => {
+		if (response.status === 403) {
+			toast.error("You don't have access to this");
 			return;
 		}
 
-		console.error(`Network error: ${error.message}`);
+		console.error(error.errorData);
 	},
 });
 ```
 
-### Response Phase Hooks
+### onValidationError
 
-#### onResponse
+Runs when the request or response doesn't match its [schema](/docs/validation).
 
-This hook is called for every response from the server, regardless of the status code. You can use it to log all API calls, handle specific status codes, etc.
-
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onResponse: ({ data, error, request, response, options }) => {
-		// Log all API calls
-		console.log(`${request.method} ${options.initURL} - ${response?.status}`);
-
-		// Handle specific status codes
-		if (response?.status === 207) {
-			console.warn("Partial success:", data);
-		}
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onValidationError: ({ error }) => {
+		console.error(error.issueCause, error.errorData);
 	},
 });
 ```
 
-#### onResponseStream
+### onError
 
-This hook is called during response body streaming, perfect for tracking download progress.
+Runs after any error: request, response or validation. Use it for error handling that should cover everything, such as error tracking.
 
-```ts title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onResponseStream: ({ event }) => {
-		// Access stream progress information
-		console.log(`Download progress: ${event.progress}%`);
-		console.log(`Bytes received: ${event.transferredBytes}`);
-		console.log(`Total bytes: ${event.totalBytes}`);
-
-		// Process the current chunk
-		// event.chunk is a Uint8Array
-	},
-});
-
-// Example: Downloading a large file
-const { data } = await client("/api/download-video", {
-	responseType: "stream",
-	onResponseStream: ({ event }) => {
-		updateDownloadProgress(event.progress);
+```ts title="api.ts"
+const callApi = createFetchClient({
+	onError: ({ error, options, response }) => {
+		errorTracker.capture(error, {
+			status: response?.status,
+			url: options.fullURL,
+		});
 	},
 });
 ```
 
-#### onSuccess
+### onRetry
 
-This hook is called only for successful responses. You can use it to handle successful responses, cache data, etc.
+Runs before a failed request is tried again. See [Timeout and Retries](/docs/timeout-and-retries).
 
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-type User = {
-	email: string;
-	id: string;
-	name: string;
-};
-
-const userCache = new Map<string, User>();
-
-const client = createFetchClient<{ Data: User[] }>({
-	onSuccess: ({ data, response, request, options }) => {
-		// Cache user data
-		data.forEach((user) => userCache.set(user.id, user));
-	},
-});
-```
-
-#### onResponseError
-
-This hook is called for error responses (response.ok === false). You can use it to handle specific status codes, etc.
-
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onResponseError: ({ error, response, options }) => {
-		switch (response.status) {
-			case 401: {
-				// Handle Token expired
-				break;
-			}
-
-			case 403: {
-				// Handle User not authorized
-				break;
-			}
-
-			case 404: {
-				// Handle Resource not found
-				break;
-			}
-
-			case 429: {
-				// Handle Rate limited
-				break;
-			}
-
-			default: {
-				// Handle other errors
-				break;
-			}
-		}
-	},
-});
-```
-
-#### onError
-
-This hook is called for any error. It's basically a combination of onRequestError and onResponseError. It's perfect for global error handling.
-
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	onError: ({ error, response, request, options }) => {
-		// Send to error tracking
-		// errorTracker.capture({
-		// 	type: error.name,
-		// 	message: error.message,
-		// 	url: request.url,
-		// 	status: response?.status,
-		// });
-
-		// Show user-friendly messages
-		if (!response) {
-			// showNetworkError();
-		} else if (response.status >= 500) {
-			// showServerError();
-		} else if (response.status === 400) {
-			// showValidationErrors(error.errorData);
-		}
-	},
-});
-```
-
-### Retry Phase Hooks
-
-#### onRetry
-
-This hook is called before retrying a failed request. You can use it to handle stuff before retrying.
-
-```ts twoslash title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const client = createFetchClient({
-	// Advanced retry configuration
+```ts title="api.ts"
+const callApi = createFetchClient({
 	retryAttempts: 3,
-	retryStrategy: "exponential",
-	retryStatusCodes: [408, 429, 500, 502, 503, 504],
-
-	onRetry: ({ response }) => {
-		// Handle stuff...
+	onRetry: ({ retryAttemptCount }) => {
+		console.log(`Retrying, attempt ${retryAttemptCount}`);
 	},
 });
 ```
 
-### Validation Phase Hooks
+## Order
 
-#### onValidationError
+Which hooks run depends on how the request goes:
 
-This hook is called when request or response validation fails via the `schema` option.
+| What happens                                 | Hooks that run                                                                   |
+| -------------------------------------------- | -------------------------------------------------------------------------------- |
+| It succeeds                                  | `onRequest` → `onRequestReady` → `onSuccess` and `onResponse`                    |
+| The server returns an error status           | `onRequest` → `onRequestReady` → `onResponse`, `onResponseError` and `onError`   |
+| The response doesn't match its schema        | `onRequest` → `onRequestReady` → `onResponse`, `onValidationError` and `onError` |
+| There's no response, such as a network error | `onRequest` → `onRequestReady` → `onRequestError` and `onError`                  |
+| The request doesn't match its schema         | `onRequest` → `onValidationError` and `onError`. The request is never sent       |
 
-```ts twoslash title="example.ts"
+If the request is retried, `onRetry` runs next, and then everything starts again from `onRequest`. This means `onError` runs for every failed attempt, even if a later one succeeds.
+
+## Combining Hooks
+
+The same hook can be set in several places. Plugin hooks come first, then hooks from the base config, then hooks from the request.
+
+A request's hook normally **replaces** the one from the base config. To keep both, put the base one in an array:
+
+| Base config             | Request                  | What runs                      |
+| ----------------------- | ------------------------ | ------------------------------ |
+| `onRequest: baseHook`   | `onRequest: requestHook` | Only `requestHook`             |
+| `onRequest: [baseHook]` | `onRequest: requestHook` | `baseHook`, then `requestHook` |
+
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
-const client = createFetchClient({
-	onValidationError: ({ error, response, request, options }) => {
-		// Handle stuff...
-	},
+const callApi = createFetchClient({
+	onRequest: () => console.log("base onRequest"),
+	onResponse: [() => console.log("base onResponse")],
+});
+
+await callApi("/users", {
+	// Replaces the base onRequest
+	onRequest: () => console.log("request onRequest"),
+
+	// Runs along with the base onResponse
+	onResponse: () => console.log("request onResponse"),
+});
+```
+
+Plugin hooks always run and can't be replaced this way, so put anything that must run in a [plugin](/docs/plugins).
+
+### Running hooks one at a time
+
+By default, all the functions for a hook start together. If one depends on another, set `hooksExecutionMode` to `"sequential"`, and each one waits for the one before it:
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	hooksExecutionMode: "sequential",
+	onRequest: [
+		async ({ options }) => {
+			options.auth = await getToken();
+		},
+		// Runs after the token is set
+		({ options }) => signRequest(options.auth),
+	],
 });
 ```
 
 ## Manual Refetching
 
-The error-related hooks all receive an `options` object that contains a `refetch` function.
-
-This allows you to manually trigger a retry of the original request directly from an error hook. It's particularly useful for recovery flows like authentication token refreshes.
+Call `options.refetch()` in a hook to send the request again. It's meant for errors you can fix first, such as an expired session:
 
 ```ts title="api.ts"
-const client = createFetchClient({
-	onResponseError: async ({ response, options }) => {
-		if (response.status === 401) {
-			// Refresh session logic
-			const newToken = await refreshToken();
+const callApi = createFetchClient({
+	auth: () => localStorage.getItem("token"),
 
-			localStorage.setItem("token", newToken);
+	onResponseError: async ({ options, response }) => {
+		if (response.status !== 401) return;
 
-			// Retry request with new token
-			options.refetch();
-		}
+		const newToken = await refreshToken();
+
+		localStorage.setItem("token", newToken);
+
+		options.refetch();
 	},
 });
 ```
 
-For a detailed walkthrough on using `refetch()` for token refreshing, see the [Authorization guide](/docs/authorization#refreshing-tokens).
+The request runs again once the hook has finished, and the call resolves with the new result. If the hook throws, the refetch is canceled.
 
 <Callout type="warning">
-	To prevent infinite loops, manual refetches are limited by the `refetchAttempts` option (defaults to
-	`1`). Once the limit is reached, `refetch()` does nothing, and the request resolves with its error as
-	usual.
+	A request can only be refetched once by default, so it can't loop forever. After that, `refetch()` does
+	nothing, and you get the error as usual. Change the limit with `refetchAttempts`.
 </Callout>
 
-Raise the limit for a client or a single request with `refetchAttempts`, or for one `refetch()` call with `maxAttempts`, which takes priority when set:
+### Knowing if it will run again
+
+`refetch()` returns an object that tells you what will happen, so you can do something else once the limit is reached:
+
+| Property       | Description                                                                  |
+| -------------- | ---------------------------------------------------------------------------- |
+| `willRefetch`  | Whether the request will run again. `false` when the limit has been reached  |
+| `refetchCount` | How many refetches had already run before this call                          |
+| `maxAttempts`  | The limit that applied to this call, from `maxAttempts` or `refetchAttempts` |
+
+```ts title="api.ts"
+const client = createFetchClient({
+	onResponseError: async ({ response, options }) => {
+		if (response.status !== 401) return;
+
+		const { willRefetch } = options.refetch();
+
+		if (!willRefetch) {
+			redirectToSignIn();
+			return;
+		}
+
+		await refreshSession();
+	},
+});
+```
+
+This calls `refetch()` first and refreshes the session afterwards. That works because the request waits for the hook to finish.
+
+### Changing the limit
+
+Set `refetchAttempts` on a client or a request. To change it for a single `refetch()` call, pass `maxAttempts`, which wins when both are set:
 
 ```ts title="api.ts"
 const client = createFetchClient({
@@ -390,193 +350,30 @@ const client = createFetchClient({
 });
 ```
 
-## Ways in which hooks can be provided
+## Stream Events
 
-Hooks can be provided at three levels:
+`onRequestStream` and `onResponseStream` receive an `event` with:
 
-1. **The Plugin Level**: (covered in [`plugins`](/docs/plugins))
-2. **The Base Client Level**: (`createFetchClient`)
-3. **The Instance Level**: (`callApi`)
-
-And each hook can be provided, as:
-
-- A single callback function.
-- An array of callback functions.
-
-```ts title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const callApi = createFetchClient({
-	onRequest: [
-		(ctx) => addAuthHeader(ctx.request),
-		(ctx) => addTrackingHeader(ctx.request),
-		(ctx) => addVersionHeader(ctx.request),
-	],
-});
-
-const result = await callApi("/api/data", {
-	onRequest: (ctx) => {},
-});
-```
-
-## Hook Execution Order
-
-Hooks execute in the following order:
-
-**Plugin Hooks → Base Client Hooks → Instance Hooks**
-
-```ts title="example.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { definePlugin } from "@zayne-labs/callapi/utils";
-
-// Plugin hooks execute first
-const loggingPlugin = definePlugin({
-	id: "logger",
-	name: "Logger Plugin",
-	hooks: {
-		onRequest: () => console.log("1. Plugin onRequest"),
-		onResponse: () => console.log("1. Plugin onResponse"),
-	},
-});
-
-// Base client hooks execute second
-const callMainApi = createFetchClient({
-	plugins: [loggingPlugin],
-	onRequest: () => console.log("2. Base onRequest"),
-	onResponse: () => console.log("2. Base onResponse"),
-});
-
-// Instance hooks execute last
-await callMainApi("/api/data", {
-	onRequest: () => console.log("3. Instance onRequest"),
-	onResponse: () => console.log("3. Instance onResponse"),
-});
-
-// With parallel execution (default), all hooks at each level run simultaneously
-// With sequential execution, they run in order: 1 → 2 → 3
-```
-
-Use `hooksExecutionMode` to control whether hooks run in parallel or sequentially. Plugin hooks always execute before base and instance hooks.
-
-## Hook Configuration Options
-
-### hooksExecutionMode
-
-Controls whether all hooks (plugin + main + instance) execute in parallel or sequentially.
-
-- **`"parallel"`** (default): All hooks execute simultaneously via `Promise.all()` for better performance
-- **`"sequential"`**: All hooks execute one by one in registration order via `await` in a loop
-
-```ts title="Hook Execution Mode Examples"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-// Parallel execution (default) - all hooks run simultaneously
-const parallelClient = createFetchClient({
-	hooksExecutionMode: "parallel", // Default
-	onRequest: [
-		async (ctx) => await addAuthToken(ctx.request), // Runs in parallel
-		async (ctx) => await logRequest(ctx.request), // Runs in parallel
-		async (ctx) => await addTrackingId(ctx.request), // Runs in parallel
-	],
-});
-
-// Sequential execution - hooks run one after another
-const sequentialClient = createFetchClient({
-	hooksExecutionMode: "sequential",
-	onRequest: [
-		async (ctx) => await validateAuth(ctx.request), // Runs first
-		async (ctx) => await transformRequest(ctx.request), // Runs second
-		async (ctx) => await logRequest(ctx.request), // Runs third
-	],
-});
-
-// Use case: Hooks have dependencies and must run in order
-const dependentClient = createFetchClient({
-	hooksExecutionMode: "sequential",
-	onError: [
-		(ctx) => logError(ctx.error), // Log first
-		(ctx) => reportError(ctx.error), // Then report
-		(ctx) => cleanupResources(ctx), // Finally cleanup
-	],
-});
-```
-
-## Hook Overriding And Merging
-
-1. **Plugin Hooks**: These run first by default and can't be overridden by either instance or base client hooks, making them perfect for must-have functionality.
-
-2. **Instance Hooks**: Instance-level hooks generally **override** base client hooks if both are single functions.
-
-3. **Base Client Hooks**: When the base client hook is an array, instance hooks are **merged** into that array instead of replacing it, allowing you to add additional functionality without overriding existing logic.
+| Property           | Description                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `chunk`            | The current piece of data, as a `Uint8Array`                                                          |
+| `progress`         | Percentage done, from 0 to 100                                                                        |
+| `transferredBytes` | Bytes transferred so far                                                                              |
+| `totalBytes`       | Total size in bytes                                                                                   |
+| `speed`            | Bytes per second, averaged over the most recent chunks                                                |
+| `remainingTime`    | Estimated milliseconds left. `undefined` when it can't be estimated, such as when the size is unknown |
 
 <Callout type="info">
-	This merging behavior for array-type base client hooks is mostly just a convenience. If you need more
-	sophisticated control or guaranteed execution, defining your logic within a dedicated
-	[plugin](/docs/plugins) is often the better approach.
+	`speed` and `remainingTime` are reliable for downloads, but not for uploads. An upload's data can count
+	as transferred before the server has received it, so the speed can be too high and the time left too
+	low.
 </Callout>
-
-```ts title="Hook Order and Merging Example"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { definePlugin } from "@zayne-labs/callapi/utils";
-
-// 1. Plugin Hook (Runs first)
-const examplePlugin = definePlugin({
-	id: "example-plugin",
-	name: "ExamplePlugin",
-	hooks: {
-		onRequest: (ctx) => console.log("1.1 Plugin onRequest -- (cannot be overridden)"),
-		onResponse: (ctx) => console.log("1.2 Plugin onResponse -- (cannot be overridden)"),
-	},
-});
-
-// 2. Base Client Hooks (Runs second)
-const callBackendApi = createFetchClient({
-	plugins: [examplePlugin],
-	// Single base hook - will be overridden by instance hook
-	onRequest: (ctx) =>
-		console.log("2.1 Base onRequest -- (will be overridden by instance onRequest hook (3.1))"),
-
-	// Array base hook - instance hook will be merged
-	onResponse: [
-		(ctx) => console.log("2.2 Base onResponse (part of array)"),
-		(ctx) => console.log("2.3 Base onResponse (part of array)"),
-	],
-});
-
-// 3. Instance Hooks (Runs last, overrides or merges)
-const result = await callBackendApi("/data", {
-	// Overrides the single base onRequest hook
-	onRequest: (ctx) => console.log("3.1 Instance onRequest (overrides base onRequest (2.1))"),
-
-	// Merges with the base onResponse array
-	onResponse: (ctx) => console.log("3.2 Instance onResponse (merged with base onResponse (2.2, 2.3))"),
-});
-```
-
-**Explanation:**
-
-- The plugin's `onRequest` and `onResponse` run first.
-- The base client's `onRequest` is a single function, and the instance provides its own `onRequest`. The instance hook **replaces** the base hook for this specific call.
-- The base client's `onResponse` is an **array**. The instance `onResponse` is **added** to this array. The combined array `[2.2 Base, 2.3 Base, 3.2 Instance]` is then executed.
-
-## Async Hooks
-
-All hooks can be async or return a Promise. When this is the case, the hook will be awaited internally:
-
-```ts
-callApi("/session", {
-	onRequest: async ({ request }) => {
-		const token = await getAuthToken();
-		request.headers.Authorization = `Bearer ${token}`;
-	},
-});
-```
 
 ## Type Safety
 
-All hooks are fully typed based on the response type you specify when creating the client. This ensures you get proper type inference and autocompletion for the data and error objects in all your hooks.
+Types you set on the client apply to its hooks. Hover over `data` to see it:
 
-```ts twoslash title="example.ts"
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
 type User = {
@@ -584,29 +381,12 @@ type User = {
 	name: string;
 };
 
-const client = createFetchClient<{ Data: User }>({
+const callApi = createFetchClient<{ Data: User }>({
 	onSuccess: ({ data }) => {
 		console.log(data.name);
 	},
 });
-
-const { error } = await client("/api/data", {
-	onSuccess: ({ data }) => {
-		console.log(data.name);
-	},
-});
-
-// @annotate: Hover over the data object to see the inferred type
 ```
-
-## Streaming
-
-Both stream hooks (`onRequestStream` and `onResponseStream`) receive a context object with an `event` property of type `StreamProgressEvent` that contains:
-
-- `chunk`: Current chunk of data being streamed (Uint8Array)
-- `progress`: Progress percentage (0-100)
-- `totalBytes`: Total size of data in bytes
-- `transferredBytes`: Amount of data transferred so far
 
 ## Types
 

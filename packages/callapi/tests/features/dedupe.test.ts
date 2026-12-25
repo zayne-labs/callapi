@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { z } from "zod";
 import { createFetchClient } from "../../src";
 import { waitFor } from "../../src/utils/common";
 import {
@@ -46,6 +47,122 @@ test("Dedupe Keys - uses custom string dedupe key to deduplicate different endpo
 	for (const result of results) {
 		expect(result.data).toBeDefined();
 	}
+});
+
+test("Dedupe Keys - default key works with a recursive schema", async () => {
+	using ignoredMockFetch = createFetchMock();
+	const userSchema = z.object({
+		id: z.number(),
+		get manager() {
+			return userSchema.optional();
+		},
+	});
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		schema: { routes: { "@get/user": { data: userSchema } } },
+	});
+
+	mockFetchSuccess({ id: 1, manager: { id: 2 } });
+
+	const result = await client("@get/user");
+
+	expect(result.data).toEqual({ id: 1, manager: { id: 2 } });
+});
+
+const createFileBody = (content: string) => {
+	const formData = new FormData();
+	formData.append("file", new Blob([content]), "file.txt");
+
+	return formData;
+};
+
+test.each([
+	["JSON", { id: 1 }, { id: 2 }],
+	["FormData", createFileBody("first"), createFileBody("second")],
+	["Blob", new Blob(["first"]), new Blob(["second"])],
+	["ArrayBuffer", new Uint8Array([1]).buffer, new Uint8Array([2]).buffer],
+	["URLSearchParams", new URLSearchParams("id=1"), new URLSearchParams("id=2")],
+])("Dedupe Keys - default key keeps different %s bodies apart", async (_type, firstBody, secondBody) => {
+	using mockFetch = createFetchMock();
+	const client = createFetchClient({ baseURL: "https://api.example.com" });
+
+	const releaseFetch = mockPendingFetchSuccess(mockFetch);
+
+	const firstRequest = client("/upload", { body: firstBody, method: "POST" });
+	const secondRequest = client("/upload", { body: secondBody, method: "POST" });
+
+	await vi.waitFor(() => expect(getFetchCallCount()).toBe(2));
+	releaseFetch();
+
+	const [firstResult, secondResult] = await Promise.all([firstRequest, secondRequest]);
+
+	expect(firstResult.error).toBeNull();
+	expect(secondResult.error).toBeNull();
+	expect(getFetchCallCount()).toBe(2);
+});
+
+test.each([
+	["auth", { auth: "first" }, { auth: "second" }],
+	["headers", { headers: { "X-Id": "1" } }, { headers: { "X-Id": "2" } }],
+	[
+		"Headers instances",
+		{ headers: new Headers({ "X-Id": "1" }) },
+		{ headers: new Headers({ "X-Id": "2" }) },
+	],
+	["query", { query: { id: 1 } }, { query: { id: 2 } }],
+])("Dedupe Keys - default key keeps different %s apart", async (_type, firstOptions, secondOptions) => {
+	using mockFetch = createFetchMock();
+	const client = createFetchClient({ baseURL: "https://api.example.com", dedupeStrategy: "defer" });
+
+	const releaseFetch = mockPendingFetchSuccess(mockFetch);
+
+	const requests = [client("/user", firstOptions), client("/user", secondOptions)];
+
+	await vi.waitFor(() => expect(getFetchCallCount()).toBe(2));
+	releaseFetch();
+	await Promise.all(requests);
+
+	expect(getFetchCallCount()).toBe(2);
+});
+
+test.each([
+	["JSON bodies", { body: { id: 1 }, method: "POST" }, { body: { id: 1 }, method: "POST" }],
+	[
+		"URLSearchParams bodies",
+		{ body: new URLSearchParams("id=1"), method: "POST" },
+		{ body: new URLSearchParams("id=1"), method: "POST" },
+	],
+	["requests with a different timeout", { timeout: 1000 }, { timeout: 2000 }],
+	["requests with different meta", { meta: { id: 1 } }, { meta: { id: 2 } }],
+] as const)(
+	"Dedupe Keys - default key matches identical %s",
+	async (_type, firstOptions, secondOptions) => {
+		using mockFetch = createFetchMock();
+		const client = createFetchClient({ baseURL: "https://api.example.com", dedupeStrategy: "defer" });
+
+		const releaseFetch = mockPendingFetchSuccess(mockFetch);
+
+		const requests = [client("/user", firstOptions as never), client("/user", secondOptions as never)];
+
+		await vi.waitFor(() => expect(getFetchCallCount()).toBe(1));
+		releaseFetch();
+		await Promise.all(requests);
+
+		expect(getFetchCallCount()).toBe(1);
+	}
+);
+
+test("Dedupe Keys - default key works with meta that can't be serialized", async () => {
+	using ignoredMockFetch = createFetchMock();
+	const client = createFetchClient({ baseURL: "https://api.example.com" });
+	const circularMeta: Record<string, unknown> = { id: 1n };
+	circularMeta.self = circularMeta;
+
+	mockFetchSuccess(mockUser);
+
+	const result = await client("/user", { meta: circularMeta });
+
+	expect(result.data).toEqual(mockUser);
 });
 
 test("Dedupe Keys - uses custom function dedupe key for granular control", async () => {
@@ -296,7 +413,7 @@ test("Dedupe Strategies - defer strategy shares error responses between requests
 	});
 
 	const errorData = { message: "User not found" };
-	mockFetchError(errorData, 404);
+	mockFetchError(errorData, { status: 404 });
 
 	const requests = [client("/users/999"), client("/users/999")];
 	const results = await Promise.all(requests);

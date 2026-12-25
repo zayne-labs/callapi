@@ -1,10 +1,16 @@
-import type { CallApiConfig, ErrorContext } from "@zayne-labs/callapi";
 import { definePlugin } from "@zayne-labs/callapi/utils";
-import { isBoolean, type AnyFunction } from "@zayne-labs/toolkit-type-helpers";
+import { isObject, type AnyFunction } from "@zayne-labs/toolkit-type-helpers";
 import { createConsola } from "consola";
-import { getStatusText } from "./utils";
+import {
+	formatDuration,
+	formatErrorReason,
+	formatMethod,
+	formatRequest,
+	formatURL,
+	getStatusAndStatusText,
+} from "./utils";
 
-type ConsoleLikeObject = {
+export type ConsoleLikeObject = {
 	error?: AnyFunction<void>;
 	fail?: AnyFunction<void>;
 	log: AnyFunction<void>;
@@ -28,7 +34,10 @@ export type LoggerOptions = {
 	 */
 	consoleObject?: ConsoleLikeObject;
 	/**
-	 * Enable or disable the logger
+	 * Turn logging on or off, for everything or per event.
+	 *
+	 * A specific event wins over a general one, so `{ onError: true, onValidationError: false }` logs every error
+	 * except validation errors.
 	 * @default true
 	 */
 	enabled?:
@@ -53,39 +62,6 @@ export type LoggerOptions = {
 	redact?: (value: unknown) => unknown;
 };
 
-const formatMethod = (method: CallApiConfig["method"]) => {
-	return `[${method?.toUpperCase()}]`;
-};
-
-const formatURL = (url: string | undefined) => `'${url}'`;
-
-const formatRequest = (requestOptions: Pick<CallApiConfig, "fullURL" | "method">) => {
-	const { fullURL, method } = requestOptions;
-
-	return `${formatMethod(method)} ${formatURL(fullURL)}`;
-};
-
-const formatDuration = (startTime: number | undefined) => {
-	if (startTime === undefined) {
-		return "";
-	}
-
-	const durationMs = Date.now() - startTime;
-
-	return `(${durationMs}ms)`;
-};
-
-const formatErrorReason = (error: Pick<ErrorContext["error"], "message" | "name">) => {
-	return `${error.name}: ${error.message}`;
-};
-
-const getStatusAndStatusText = (response: Response) => {
-	const status = response.status;
-	const statusText = response.statusText || getStatusText(status);
-
-	return { status, statusText };
-};
-
 /* eslint-disable ts-eslint/no-unsafe-argument -- Ignore for now */
 export const defaultConsoleObject: ConsoleLikeObject = {
 	error: (...args) => consola.error("", ...args),
@@ -96,17 +72,18 @@ export const defaultConsoleObject: ConsoleLikeObject = {
 };
 /* eslint-enable ts-eslint/no-unsafe-argument -- Ignore for now */
 
-export const loggerPlugin = (options?: LoggerOptions) => {
+export const loggerPlugin = (options: LoggerOptions = {}) => {
+	type LogEvent = keyof Exclude<LoggerOptions["enabled"], boolean | undefined>;
+
 	const {
 		consoleObject = defaultConsoleObject,
 		enabled = true,
 		mode = "basic",
 		redact = (value: unknown) => value,
-	} = options ?? {};
+	} = options;
 
 	const startTimes = new WeakMap<object, number>();
 
-	const isBasicMode = mode === "basic";
 	const isVerboseMode = mode === "verbose";
 
 	const lineBreak = "\n";
@@ -114,6 +91,8 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 	const successLog = consoleObject.success ?? consoleObject.log;
 
 	const errorLog = consoleObject.error ?? consoleObject.fail ?? consoleObject.log;
+
+	const getLogSetting = (event: LogEvent) => (isObject(enabled) ? enabled[event] : enabled);
 
 	return definePlugin({
 		/* eslint-disable perfectionist/sort-objects -- Ignore for now */
@@ -124,18 +103,15 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 		hooks: {
 			/* eslint-enable perfectionist/sort-objects -- Ignore */
 			onRequest: (ctx) => {
-				const isEnabled = isBoolean(enabled) ? enabled : enabled.onRequest === true;
-
-				if (!isEnabled) return;
-
 				startTimes.set(ctx.request, Date.now());
+
+				if (!getLogSetting("onRequest")) return;
 
 				consoleObject.log(formatRequest({ fullURL: ctx.options.fullURL, method: ctx.request.method }));
 			},
 
 			onRequestError: (ctx) => {
-				const isEnabled =
-					isBoolean(enabled) ? enabled : enabled.onRequestError === true || enabled.onError;
+				const isEnabled = getLogSetting("onRequestError") ?? getLogSetting("onError");
 
 				if (!isEnabled) return;
 
@@ -149,9 +125,7 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 
 			onResponseError: (ctx) => {
 				const isEnabled =
-					isBoolean(enabled) ? enabled : (
-						enabled.onResponse === true || enabled.onResponseError === true || enabled.onError
-					);
+					getLogSetting("onResponseError") ?? getLogSetting("onResponse") ?? getLogSetting("onError");
 
 				if (!isEnabled) return;
 
@@ -164,17 +138,18 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 					`Reason: ${formatErrorReason(ctx.error)}`,
 				].join(lineBreak);
 
-				isBasicMode && errorLog(message);
+				if (isVerboseMode) {
+					const verboseMessage = [message, "ErrorData: "].join(lineBreak);
 
-				const verboseMessage = [message, "ErrorData: "].join(lineBreak);
+					errorLog(verboseMessage, redact(ctx.error.errorData));
+					return;
+				}
 
-				isVerboseMode && errorLog(verboseMessage, redact(ctx.error.errorData));
+				errorLog(message);
 			},
 
 			onRetry: (ctx) => {
-				const isEnabled = isBoolean(enabled) ? enabled : enabled.onRetry === true;
-
-				if (!isEnabled) return;
+				if (!getLogSetting("onRetry")) return;
 
 				const log = consoleObject.warn ?? consoleObject.log;
 
@@ -184,8 +159,7 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 			},
 
 			onSuccess: (ctx) => {
-				const isEnabled =
-					isBoolean(enabled) ? enabled : enabled.onResponse === true || enabled.onSuccess === true;
+				const isEnabled = getLogSetting("onSuccess") ?? getLogSetting("onResponse");
 
 				if (!isEnabled) return;
 
@@ -199,8 +173,7 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 			},
 
 			onValidationError: (ctx) => {
-				const isEnabled =
-					isBoolean(enabled) ? enabled : enabled.onValidationError === true || enabled.onError;
+				const isEnabled = getLogSetting("onValidationError") ?? getLogSetting("onError");
 
 				if (!isEnabled) return;
 
@@ -209,11 +182,14 @@ export const loggerPlugin = (options?: LoggerOptions) => {
 					`Reason: ${formatErrorReason({ message: ctx.error.message, name: ctx.error.name })}`,
 				].join(lineBreak);
 
-				isBasicMode && errorLog(message);
+				if (isVerboseMode) {
+					const verboseMessage = [message, "Issues: "].join(lineBreak);
 
-				const verboseMessage = [message, "Issues: "].join(lineBreak);
+					errorLog(verboseMessage, redact(ctx.error.errorData));
+					return;
+				}
 
-				isVerboseMode && errorLog(verboseMessage, redact(ctx.error.errorData));
+				errorLog(message);
 			},
 		},
 	});

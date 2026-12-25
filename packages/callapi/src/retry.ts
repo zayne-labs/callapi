@@ -38,7 +38,7 @@ export interface RetryOptions<TErrorData> {
 	readonly ["~retryAttemptCount"]?: number;
 
 	/**
-	 * Number of allowed retry attempts on HTTP errors
+	 * Number of times a failed request can be retried, for both HTTP and network errors
 	 * @default 0
 	 */
 	retryAttempts?: number;
@@ -178,6 +178,7 @@ export const createRetryManager = (ctx: RetryManagerContext) => {
 
 			return callApi(callApiArgs.initURL, {
 				...callApiArgs.config,
+				// eslint-disable-next-line ts-eslint/no-deprecated -- Core is the one place meant to set this internal counter
 				"~retryAttemptCount": currentRetryAttemptCount + 1,
 			});
 		}

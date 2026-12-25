@@ -1,0 +1,104 @@
+---
+title: Verifying Downloads
+description: Check a SHA-256 checksum while a download arrives
+---
+
+For downloads you know the exact contents of ahead of time, such as model weights or WASM binaries, this plugin compares a SHA-256 checksum as the body arrives. On a mismatch the body stream fails, so `data` is `null` and `error.name` is `"ChecksumError"`, whichever `responseType` you use.
+
+```ts twoslash title="checksum-plugin.ts"
+import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
+import { definePluginWithContext } from "@zayne-labs/callapi/utils";
+
+type ChecksumOptions = {
+	checksum?: `sha256-${string}`;
+};
+
+type ChecksumContext = GetCallApiContext<{ InferredExtraOptions: ChecksumOptions }>;
+
+type ChecksumErrorDetails = {
+	actual: string;
+	expected: string;
+	url: string;
+};
+
+export class ChecksumError extends Error {
+	readonly details: ChecksumErrorDetails;
+
+	override name = "ChecksumError";
+
+	constructor(details: ChecksumErrorDetails) {
+		super(`Checksum mismatch for ${details.url}. Expected ${details.expected}, got ${details.actual}`);
+		this.details = details;
+	}
+}
+
+const toSha256Checksum = async (chunks: Array<Uint8Array<ArrayBuffer>>) => {
+	const bytes = await new Blob(chunks).arrayBuffer();
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+
+	return `sha256-${btoa(String.fromCodePoint(...digest))}`;
+};
+
+export const checksumPlugin = definePluginWithContext<ChecksumContext>()({
+	id: "checksum",
+	name: "Checksum",
+
+	middlewares: ({ options }) => {
+		const { checksum } = options;
+
+		return [
+			async (ctx) => {
+				const { input } = ctx;
+
+				const response = await ctx.next();
+
+				if (!checksum || !response.ok || !response.body) {
+					return response;
+				}
+
+				const url = input instanceof Request ? input.url : input.toString();
+				const receivedChunks: Array<Uint8Array<ArrayBuffer>> = [];
+
+				const checkedBody = response.body.pipeThrough(
+					new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+						flush: async (controller) => {
+							const actual = await toSha256Checksum(receivedChunks);
+
+							if (actual !== checksum) {
+								controller.error(new ChecksumError({ actual, expected: checksum, url }));
+							}
+						},
+
+						transform: (chunk, controller) => {
+							receivedChunks.push(chunk);
+							controller.enqueue(chunk);
+						},
+					})
+				);
+
+				return new Response(checkedBody, response);
+			},
+		];
+	},
+});
+
+const callApi = createFetchClient({
+	plugins: [checksumPlugin],
+});
+
+const { data, error } = await callApi("https://example.com/models/model.onnx", {
+	checksum: "sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek=",
+	responseType: "arrayBuffer",
+});
+
+if (error?.name === "ChecksumError") {
+	console.error(error.message);
+}
+```
+
+<Callout type="info">
+	For files that comfortably fit in memory, the native `integrity` option (for example `integrity:
+	"sha256-..."`) already does this check in browsers. This example keeps a copy of the received chunks to
+	hash at the end; for very large files, swap `crypto.subtle` for an incremental hasher such as
+	`@noble/hashes` so memory stays flat.
+</Callout>

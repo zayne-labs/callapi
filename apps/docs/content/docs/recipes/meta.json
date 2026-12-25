@@ -1,0 +1,12 @@
+{
+	"title": "Recipes",
+	"pages": [
+		"openapi-schema",
+		"streaming-ai-responses",
+		"resumable-downloads",
+		"verify-download-checksum",
+		"limit-concurrent-requests",
+		"offline-detection",
+		"mocking-responses"
+	]
+}

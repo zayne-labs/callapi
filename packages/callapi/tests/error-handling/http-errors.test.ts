@@ -12,7 +12,7 @@ import { mockError, mockHTTPError, mockServerError } from "../test-setup/fixture
 
 test("HTTPError is created with correct properties for 404 error", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, 404);
+	mockFetchError(mockHTTPError, { status: 404 });
 
 	const result = await callTestApi("/users/999", { resultMode: "all" });
 
@@ -28,7 +28,7 @@ test("HTTPError is created with correct properties for 404 error", async () => {
 
 test("HTTPError is created with correct properties for 500 error", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockServerError, 500);
+	mockFetchError(mockServerError, { status: 500 });
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -45,7 +45,7 @@ test("HTTPError is created with correct properties for 500 error", async () => {
 test("HTTPError uses custom error message from errorData when available", async () => {
 	using ignoredMockFetch = createFetchMock();
 	const customError = { message: "Custom error message", code: "CUSTOM_ERROR" };
-	mockFetchError(customError, 422);
+	mockFetchError(customError, { status: 422 });
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -59,7 +59,7 @@ test("HTTPError uses custom error message from errorData when available", async 
 test("HTTPError uses default message when errorData has no message property", async () => {
 	using ignoredMockFetch = createFetchMock();
 	const errorWithoutMessage = { code: "NO_MESSAGE" };
-	mockFetchError(errorWithoutMessage, 400);
+	mockFetchError(errorWithoutMessage);
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -73,7 +73,7 @@ test("HTTPError uses default message when errorData has no message property", as
 
 test("HTTPError uses custom defaultHTTPErrorMessage function when provided", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	const result = await callTestApi("/users", {
 		defaultHTTPErrorMessage: ({ response, errorData }) =>
@@ -89,7 +89,7 @@ test("HTTPError uses custom defaultHTTPErrorMessage function when provided", asy
 test("HTTPError.isError static method correctly identifies HTTPError instances", () => {
 	const httpError = new HTTPError({
 		errorData: mockError,
-		response: createMockErrorResponse(mockError, 400),
+		response: createMockErrorResponse(mockError),
 		defaultHTTPErrorMessage: "Default message",
 	});
 
@@ -102,7 +102,7 @@ test("HTTPError.isError static method correctly identifies HTTPError instances",
 
 test("callTestApi handles errors in 'all' result mode correctly", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -115,7 +115,7 @@ test("callTestApi handles errors in 'all' result mode correctly", async () => {
 
 test("callTestApi throws errors in 'all' result mode when throwOnError is true", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	try {
 		await callTestApi("/users", {
@@ -130,7 +130,7 @@ test("callTestApi throws errors in 'all' result mode when throwOnError is true",
 
 test("callTestApi returns null in 'onlyData' result mode for errors", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	const result = await callTestApi("/users", { resultMode: "onlyData" });
 
@@ -139,7 +139,7 @@ test("callTestApi returns null in 'onlyData' result mode for errors", async () =
 
 test("callTestApi throws errors in 'onlyData' result mode when throwOnError is true", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	try {
 		await callTestApi("/users", {
@@ -154,7 +154,7 @@ test("callTestApi throws errors in 'onlyData' result mode when throwOnError is t
 
 test("callTestApi handles null error data correctly", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(null, 400);
+	mockFetchError(null);
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -172,7 +172,7 @@ test("callTestApi handles very large error responses correctly", async () => {
 		data: "x".repeat(10000),
 	};
 
-	mockFetchError(largeError, 400);
+	mockFetchError(largeError);
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -206,7 +206,7 @@ test("callTestApi handles error with non-serializable properties", async () => {
 		symbol: Symbol("error"),
 	};
 
-	mockFetchError(errorWithFunction, 400);
+	mockFetchError(errorWithFunction);
 
 	const result = await callTestApi("/users", { resultMode: "all" });
 
@@ -232,7 +232,7 @@ test("callTestApi handles response with wrong content-type as HTTPError", async 
 
 test("callTestApi provides complete error context to throwOnError function", async () => {
 	using mockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	const throwOnErrorSpy = vi.fn().mockReturnValue(false);
 
@@ -264,7 +264,7 @@ test("callTestApi provides complete error context to throwOnError function", asy
 
 test("callTestApi handles errors with custom error messages correctly", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockError, 400);
+	mockFetchError(mockError);
 
 	const result = await callTestApi("/users", {
 		resultMode: "all",

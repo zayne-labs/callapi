@@ -1,0 +1,62 @@
+---
+title: Upload Progress
+description: Track upload progress in every browser
+---
+
+The upload progress plugin adds an `onUploadProgress` option. Requests that use it are sent with `XMLHttpRequest`, which reports upload progress in every browser. All other requests keep using `fetch`.
+
+## Installation
+
+```package-install
+@zayne-labs/callapi-plugins @zayne-labs/callapi
+```
+
+## Quick Start
+
+```ts title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { uploadProgressPlugin } from "@zayne-labs/callapi-plugins/upload-progress";
+
+export const callMainApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [uploadProgressPlugin()],
+});
+
+const { data, error } = await callMainApi("/upload", {
+	method: "POST",
+	body: file,
+	onUploadProgress: ({ progress }) => {
+		console.log(`${progress.toFixed(1)}%`);
+	},
+});
+```
+
+You can also set `onUploadProgress` on the base config to track every upload. A request's own callback replaces it.
+
+Timeouts, aborts, retries and error handling work the same as with `fetch`.
+
+## The progress event
+
+| Property           | Description                                             |
+| ------------------ | ------------------------------------------------------- |
+| `progress`         | Percentage sent, from 0 to 100                          |
+| `transferredBytes` | Bytes sent so far                                       |
+| `totalBytes`       | Size of the request body, or `0` if the size is unknown |
+
+## When it isn't used
+
+The request goes through `fetch` as usual, and `onUploadProgress` isn't called, when:
+
+- There is no request body.
+- The body is a `ReadableStream`, which `XMLHttpRequest` can't send.
+- The request also uses [`onRequestStream`](/docs/hooks#onrequeststream), which tracks the upload itself.
+- `XMLHttpRequest` doesn't exist, such as in Node.js.
+
+## Good to know
+
+These apply only to requests sent with `XMLHttpRequest`:
+
+- `customFetchImpl` is skipped.
+- Settings that only `fetch` has, such as `redirect`, `cache` and `keepalive`, are ignored.
+- The whole response is received before you can read it, and `response.url` is empty.
+- For uploads to another origin, the browser always sends a CORS preflight request first.

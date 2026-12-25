@@ -56,7 +56,7 @@ Use `createFetchClientWithContext` for full context on one `callApi` instance, o
 Provides type safety and IntelliSense when defining context types:
 
 ```ts title="custom-context.ts"
-import type { GetCallApiContext } from "@zayne-labs/callapi";
+import { createFetchClientWithContext, type GetCallApiContext } from "@zayne-labs/callapi";
 
 type MyAppContext = GetCallApiContext<{
 	Data: {
@@ -88,7 +88,7 @@ Benefits: validates context structure at compile time, provides autocomplete, an
 Create a `callApi` instance with custom context types:
 
 ```ts title="typed-client.ts"
-import { createFetchClientWithContext, GetCallApiContext } from "@zayne-labs/callapi";
+import { createFetchClientWithContext, type GetCallApiContext } from "@zayne-labs/callapi";
 
 type AppContext = GetCallApiContext<{
 	Data: { id: number; name: string };
@@ -150,6 +150,43 @@ function createLoggingHooks<TData, TErrorData>() {
 }
 ```
 
+## Middleware Types
+
+- `Middleware`: a single middleware
+- `MiddlewareContext`: what it receives
+- `NextOptions`: what you can pass to `next()`
+
+```ts twoslash title="middleware-types.ts"
+import type { Middleware } from "@zayne-labs/callapi";
+
+export const skipCache: Middleware = (ctx) => {
+	return ctx.next({
+		init: { cache: "no-store" },
+	});
+};
+```
+
+## Schema Types
+
+Get types from a schema to use elsewhere in your app:
+
+```ts twoslash title="schema-types.ts"
+import type { InferAllMainRouteKeys, InferAllMainRoutes } from "@zayne-labs/callapi";
+import { defineSchema } from "@zayne-labs/callapi/utils";
+import { z } from "zod";
+
+const apiSchema = defineSchema(
+	{ "@get/users/:id": { data: z.object({ name: z.string() }) } },
+	{ strict: true }
+);
+
+// The routes, without the fallback one
+export type ApiRoutes = InferAllMainRoutes<typeof apiSchema.routes>;
+
+// Every route key, such as "@get/users/:id"
+export type ApiRouteKeys = InferAllMainRouteKeys<typeof apiSchema.routes, typeof apiSchema.config>;
+```
+
 ## Plugin Types
 
 ### CallApiPlugin
@@ -172,5 +209,3 @@ const myPlugin = definePlugin({
 ```
 
 If the plugin's hooks also need those types, put `InferredExtraOptions` in the context passed to `definePluginWithContext`. If both the context and a helper define the same field, their types combine.
-
-These type utilities provide advanced TypeScript support while maintaining type safety throughout your application.

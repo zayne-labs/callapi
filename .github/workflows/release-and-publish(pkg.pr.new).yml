@@ -26,7 +26,7 @@ jobs:
          - name: Setup pnpm
            uses: pnpm/action-setup@v5
            with:
-              version: 12.18.0
+              version: 12.30.1
 
          - name: Setup Node.js 20.x
            uses: actions/setup-node@v6 # v4

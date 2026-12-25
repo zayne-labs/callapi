@@ -1,164 +1,137 @@
 ---
 title: Request Deduplication
-description: Optimize API calls by automatically handling duplicate concurrent requests
+description: Decide what happens when the same request is sent twice at once
 ---
 
-Request deduplication prevents redundant API calls by identifying identical requests made while another is already running (**in-flight**).
-This saves bandwidth and prevents race conditions where overlapping requests finish out of order.
+When a request is sent while an identical one is still running, CallApi treats the two as duplicates. `dedupeStrategy` decides what happens next:
 
-## How it works
+| Strategy                                    | What happens                                      | Use it for                                            |
+| ------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------- |
+| [`"cancel"`](#cancel-the-default) (default) | The earlier request is canceled, the new one runs | Search boxes, filters and fast navigation             |
+| [`"defer"`](#defer)                         | Only one request is sent, and both calls share it | Several components loading the same data              |
+| [`"none"`](#none)                           | Both requests run                                 | Polling, analytics and anything that must be separate |
 
-Deduplication only applies to **active** requests. Once a request completes, it is removed from the internal tracking cache.
+This only applies while a request is still running. Once it finishes, the next one is always sent. To reuse finished responses, use the [cache plugin](/docs/plugins/cache).
 
-1. **Task Queueing:** Every request enters a tiny non-zero timeout slot. This ensures parallel calls (like `Promise.all`) execute sequentially so they can correctly detect each other in the cache.
-2. **Keying:** A unique `dedupeKey` is generated (customizable).
-3. **Active Check:** If a request with the same key is already running, CallApi applies the configured strategy.
-4. **Cleanup:** The key is automatically removed from the cache as soon as the request resolves or rejects.
+## Strategies
 
-<Callout type="info">
-	Deduplication is **client-instance based** by default. Requests from different `callApi` instances won't
-	deduplicate unless [Global Scope](#cache-scope) is enabled.
-</Callout>
+Set `dedupeStrategy` on the client for every request, or on a single request.
 
-## Usage
+### Cancel (the default)
 
-Configure deduplication globally during client creation or override it per request.
-
-### 1. Cancel Strategy (Default)
-
-Aborts the **previous** in-flight request and starts the new one. Best for search-as-you-type or rapid navigation where only the latest query is relevant.
+The newest request wins:
 
 ```ts title="search.ts"
-const handleSearch = (query: string) => {
-	return callApi("/api/search", {
+const search = (query: string) => {
+	return callApi("/search", {
 		query: { q: query },
-		dedupeStrategy: "cancel",
-		dedupeKey: "site-search",
+		dedupeKey: "search",
 	});
 };
 
-handleSearch("h");
-handleSearch("he");
-handleSearch("hel");
-handleSearch("hello");
+search("h");
+search("he");
+search("hello");
 
-// Result: "h", "he", and "hel" are aborted. Only "hello" executes fully.
+// "h" and "he" are canceled. Only "hello" finishes
+```
+
+These requests have different URLs, so on their own they wouldn't count as duplicates. Giving them the same [`dedupeKey`](#choosing-your-own-key) is what makes each search cancel the last.
+
+A canceled call resolves with an `AbortError`. You usually want to ignore it:
+
+```ts title="search.ts"
+const { data, error } = await search("hello");
+
+if (data) {
+	showResults(data);
+} else if (error && error.name !== "AbortError") {
+	showError(error.message);
+}
 ```
 
 ![Cancel Strategy Visualization](/media/cancel.webp)
 
-### 2. Defer Strategy
+### Defer
 
-Instead of starting a new fetch, the new call **waits** for the existing in-flight request and shares its promise. Ideal for loading initial config or data shared across multiple components.
+The second call waits for the first one and gets the same response:
 
 ```ts title="api.ts"
-const [response1, response2] = await Promise.all([
-	callApi("/api/app-config", { dedupeStrategy: "defer" }),
-	callApi("/api/app-config", { dedupeStrategy: "defer" }),
+const [first, second] = await Promise.all([
+	callApi("/config", { dedupeStrategy: "defer" }),
+	callApi("/config", { dedupeStrategy: "defer" }),
 ]);
 
-// Result: Only one network request is sent. Both calls receive the same response data.
+// One request is sent, and both calls get its data
 ```
 
 ![Defer Strategy Visualization](/media/defer.svg)
 
-### 3. None Strategy
+### None
 
-Disables tracking entirely. Every call triggers an independent request.
+Every call sends its own request:
 
-```ts title="logs.ts"
-const { data } = await callApi("/api/logs", {
-	dedupeStrategy: "none",
-});
+```ts title="api.ts"
+await callApi("/events", { dedupeStrategy: "none" });
 ```
 
-## Custom Deduplication Key
+## What Counts as a Duplicate
 
-The default `dedupeKey` is the full URL plus a stable hash of every serializable request value (method, headers and body) and extra option (such as `query`, `meta` and `timeout`). Two requests share a key only when all of those match.
+Two requests are duplicates when they send the same thing:
 
-<Callout type="warn">
-	The hash uses `JSON.stringify`, so non-JSON values such as `FormData`, `Blob` and `Headers` instances
-	all hash to `{}`. Two uploads to the same URL with different `FormData` bodies get the same key and
-	would cancel each other under the default `"cancel"` strategy. Set a custom `dedupeKey` or use
-	`dedupeStrategy: "none"` for these requests.
+| Compared                             | Ignored                                                                       |
+| ------------------------------------ | ----------------------------------------------------------------------------- |
+| Full URL, including the query string | Options that don't change what's sent, such as `timeout`, `meta` and `schema` |
+| Method, headers and body             | Functions passed to `auth`                                                    |
+| `auth`                               |                                                                               |
+
+<Callout type="info">
+	Files and streams can't be compared, so requests with a `FormData`, `Blob`, `ArrayBuffer` or stream body
+	are never duplicates. To dedupe an upload, give it your own `dedupeKey`.
 </Callout>
 
-### Static Key
+### Choosing your own key
 
-Force unrelated requests to be treated as duplicates.
+Requests with the same `dedupeKey` are duplicates, whatever they send. Pass a string:
 
 ```ts title="api.ts"
-const { data } = await callApi("/api/resource", {
-	dedupeKey: "singleton-request",
+await callApi("/search", { dedupeKey: "search" });
+```
+
+Or a function that builds the key from the request. This one ignores the headers and body:
+
+```ts title="api.ts"
+await callApi("/users/123", {
+	dedupeKey: ({ options, request }) => `${request.method}:${options.fullURL}`,
 });
 ```
 
-### Dynamic Key Callback
+## Sharing Between Clients
 
-Use a function to return a key based on the request context.
-
-```ts title="api.ts"
-await callApi("/api/user/123", {
-	dedupeKey: (ctx) => {
-		return `${ctx.request.method}:${ctx.options.fullURL}`;
-	},
-});
-```
-
-## Cache Scope
-
-Controls whether the deduplication cache is isolated to a single client or shared globally.
-
-### Local Scope (Default)
-
-Deduplication state is isolated to the client instance. Identical requests made from two different client instances will not deduplicate each other.
+Each client keeps track of its own requests, so the same request from two different clients is sent twice. Set `dedupeCacheScope` to `"global"` on both to make them share:
 
 ```ts title="api.ts"
-const userClient = createFetchClient({ baseURL: "/users" });
-const postClient = createFetchClient({ baseURL: "/posts" });
-// These will not deduplicate with each other.
-```
-
-### Global Scope
-
-Multiple client instances share the same deduplication tracker. This allows requests from different client instances to deduplicate each other if they share the same keys.
-
-```ts title="api.ts"
-const userClient = createFetchClient({
-	baseURL: "/api/users",
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
 	dedupeCacheScope: "global",
 });
 
-const profileClient = createFetchClient({
-	baseURL: "/api/profiles",
+const callApiWithRetries = createFetchClient({
+	baseURL: "https://api.example.com",
 	dedupeCacheScope: "global",
+	retryAttempts: 3,
 });
-// These will share deduplication state if they hit the same keys.
 ```
 
-### Scope Namespacing
-
-Group specific clients together within the global scope using `dedupeCacheScopeKey`.
+All global clients share with each other. To split them into groups, give each group its own `dedupeCacheScopeKey`:
 
 ```ts title="api.ts"
-const sharedScopeKey = "identity";
-
-const authClient = createFetchClient({
+const callBillingApi = createFetchClient({
+	baseURL: "https://api.example.com",
 	dedupeCacheScope: "global",
-	dedupeCacheScopeKey: sharedScopeKey,
-});
-
-const accountClient = createFetchClient({
-	dedupeCacheScope: "global",
-	dedupeCacheScopeKey: sharedScopeKey, // Shares cache with authClient
+	dedupeCacheScopeKey: "billing",
 });
 ```
-
-## Recommendations
-
-- Use `cancel` when you only need the most recent request (most common)
-- Use `defer` when multiple parts of your app need the same data simultaneously
-- Use `none` when requests must be independent (polling, etc.)
 
 ## Types
 

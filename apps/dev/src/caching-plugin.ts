@@ -9,7 +9,7 @@ type CacheConfig = {
 /**
  * Response caching plugin that intercepts fetch requests at the network layer.
  *
- * This plugin demonstrates the fetchMiddleware pattern by wrapping the native fetch
+ * This plugin demonstrates the middleware pattern by wrapping the native fetch
  * implementation to provide transparent response caching. It maintains an in-memory
  * cache with configurable lifetime and supports both cache-first and no-cache policies.
  *
@@ -63,17 +63,19 @@ export const cachingPlugin = (cacheConfig: CacheConfig) => {
 		middlewares: ({ options }: PluginSetupContext<{ InferredExtraOptions: CacheConfig }>) => {
 			const { cacheLifetime = initCacheLifeTime, cachePolicy = initCachePolicy } = options;
 
-			return {
-				fetchMiddleware: (ctx) => async (input, init) => {
+			return [
+				async (ctx) => {
+					const { input } = ctx;
+
 					if (cachePolicy === "no-cache") {
-						return ctx.fetchImpl(input, init);
+						return ctx.next();
 					}
 
 					const cacheKey = input instanceof Request ? input.url : input.toString();
 					const cachedEntry = cache.get(cacheKey);
 
 					const fetchAndCache = async () => {
-						const response = await ctx.fetchImpl(input, init);
+						const response = await ctx.next();
 
 						cache.set(cacheKey, { data: response.clone(), timestamp: Date.now() });
 
@@ -97,7 +99,7 @@ export const cachingPlugin = (cacheConfig: CacheConfig) => {
 					console.info(`[Caching Plugin] Cache hit: ${cacheKey}`);
 					return cachedEntry.data.clone();
 				},
-			};
+			];
 		},
 		name: "Caching Plugin",
 	});

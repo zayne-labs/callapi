@@ -1,124 +1,65 @@
 ---
 title: Validation
-description: Define validation schemas for your requests details and response data
+description: Check what you send and receive, and get types from the same schema
 ---
 
-Validation schemas let you pre-define URL paths and validate the shape of request and response data. This validation happens at both the type-level (TypeScript) and at runtime, helping you catch errors early, ensure data integrity, and document your API structure.
+A schema describes what each route accepts and returns. CallApi uses it twice: TypeScript gets its types from it, and the real data is checked against it when the request runs.
 
-CallApi uses Standard Schema internally, allowing you to bring your own Standard Schema-compliant validator like Zod, Valibot, or ArkType.
+You can use any validator that supports [Standard Schema](https://github.com/standard-schema/standard-schema), such as Zod, Valibot or ArkType.
 
-## Basic Usage
+## Quick Start
 
-To create a validation schema, you need to import the `defineSchema` function from `@zayne-labs/callapi`.
+Describe your routes with `defineSchema`, then pass the result to the client:
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 import { defineSchema } from "@zayne-labs/callapi/utils";
 import { z } from "zod";
 
-export const baseSchema = defineSchema({
-	// [!code highlight]
-	"/path": {
-		// [!code highlight]
-		body: z.object({
-			// [!code highlight]
-			userId: z.string(), // [!code highlight]
-			id: z.number(), // [!code highlight]
-			title: z.string(), // [!code highlight]
-			completed: z.boolean(), // [!code highlight]
-		}), // [!code highlight]
-		// [!code highlight]
+const apiSchema = defineSchema({
+	"/products/:id": {
 		data: z.object({
-			// [!code highlight]
-			userId: z.string(), // [!code highlight]
-			id: z.number(), // [!code highlight]
-			title: z.string(), // [!code highlight]
-			completed: z.boolean(), // [!code highlight]
-		}), // [!code highlight]
-	}, // [!code highlight]
+			id: z.number(),
+			title: z.string(),
+			price: z.number(),
+		}),
+	},
 });
-
-const callApi = createFetchClient({
-	baseURL: "https://jsonplaceholder.typicode.com",
-	schema: baseSchema, // [!code highlight]
-});
-```
-
-## Validation Schema
-
-The validation schema is a map of paths to their validation rules. Each path can define validation for different parts of the request and response.
-
-**Response Validation:**
-
-- `data` - Validates successful response data
-- `errorData` - Validates error response data
-
-When validation fails, CallApi throws a `ValidationError` with details about what went wrong.
-
-```ts twoslash title="client.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { defineSchema } from "@zayne-labs/callapi/utils";
-import { z } from "zod";
 
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
-
-	schema: defineSchema({
-		"/products/:id": {
-			data: z.object({
-				id: z.number(),
-				title: z.string(),
-				price: z.number(),
-			}),
-
-			errorData: z.object({
-				code: z.string(),
-				message: z.string(),
-			}),
-		},
-	}),
+	schema: apiSchema,
 });
 
 const { data, error } = await callApi("/products/:id", {
-	params: {
-		id: 100,
-	},
+	params: { id: 100 },
 });
-// @annotate: data will be typed as { id: number; title: string; price: number }
-// @annotate: errorData for HTTP errors will be typed as { code: string; message: string }
+// @annotate: data is typed as { id: number; title: string; price: number }
 ```
 
-**Request Validation:**
+If your API has an OpenAPI spec, see [Schema From an OpenAPI Spec](/docs/recipes/openapi-schema) for a way to create the schema from it.
 
-- `body` - Validates request body data before sending
-- `headers` - Ensures required headers are present and correctly formatted
-- `method` - Validates or enforces specific HTTP methods (GET, POST, etc.)
-- `params` - Validates URL parameters (`:param`)
-- `query` - Validates query string parameters before adding to the URL
+## What You Can Validate
 
-```ts title="client.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { defineSchema } from "@zayne-labs/callapi/utils";
-import { z } from "zod";
+Each route can have a schema for any of these:
 
-const callApi = createFetchClient({
-	baseURL: "https://api.example.com",
-	schema: defineSchema({
-		"/users/:userId": {
-			query: z.object({
-				id: z.string(),
-			}),
-			params: z.object({
-				userId: z.string(),
-			}),
-		},
-	}),
-});
-```
+| Key         | What it checks                                         | When               |
+| ----------- | ------------------------------------------------------ | ------------------ |
+| `body`      | The request body                                       | Before sending     |
+| `headers`   | The request headers                                    | Before sending     |
+| `method`    | The HTTP method                                        | Before sending     |
+| `params`    | Values for the dynamic parts of the URL, like `:id`    | Before sending     |
+| `query`     | The query string values                                | Before sending     |
+| `meta`      | The [`meta`](/docs/advanced-options#meta-field) option | Before sending     |
+| `auth`      | The [`auth`](/docs/authorization) option               | Before sending     |
+| `data`      | The response, when the request succeeds                | After the response |
+| `errorData` | The response, when the server returns an error status  | After the response |
 
-#### Body Validation
+If something sent doesn't match, the request is never made. Either way, you get a `ValidationError`. See [Handling Validation Errors](#handling-validation-errors).
 
-The `body` key validates request body data and provides type safety for the request body:
+### Body
+
+TypeScript reports missing or wrong fields as you type:
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -144,9 +85,9 @@ const { data } = await callApi("/products", {
 });
 ```
 
-#### Headers Validation
+### Headers
 
-The `headers` key validates request headers, useful for enforcing required headers or validating header formats:
+Useful for headers that every request to a route must have:
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -173,9 +114,9 @@ const { data } = await callApi("/products", {
 });
 ```
 
-#### Meta Validation
+### Meta
 
-The `meta` key validates the meta option, which passes arbitrary metadata through the request lifecycle:
+Useful when a hook or plugin relies on a value in `meta`:
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -201,9 +142,9 @@ const { data } = await callApi("/analytics", {
 });
 ```
 
-#### Query Parameters
+### Query
 
-The `query` schema validates query parameters before they're added to the URL:
+Checked before the values are added to the URL:
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -230,12 +171,14 @@ const { data } = await callApi("/products", {
 });
 ```
 
-#### Dynamic Path Parameters
+### Dynamic Path Parameters
 
-The `params` schema validates URL parameters. You can define dynamic parameters in two ways:
+A `:name` in the route already makes TypeScript ask for that value. Add a `params` schema to set its type and check it at runtime too:
 
-1. Using colon syntax in the schema path (`:paramName`) - Enforces types at the type level only
-2. Using the `params` validator schema - Validates at both type level and runtime (takes precedence over colon syntax)
+| Route                           | TypeScript asks for `id` | Checked at runtime |
+| ------------------------------- | ------------------------ | ------------------ |
+| `"/products/:id"`               | Yes                      | No                 |
+| `"/products/:id"` with `params` | Yes, with your type      | Yes                |
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -299,16 +242,52 @@ const response3 = await callApi("/products/:id/:category", {
 });
 ```
 
-#### HTTP Method Modifiers
+### HTTP Method
 
-You can specify the HTTP method in two ways:
+Start a route with `@get/`, `@post/`, `@put/`, `@patch/` or `@delete/` to set its method. The same URL can then have a different schema for each one:
 
-1. Using the `method` validator schema
-2. Prefixing the path with `@method-name` (supported: `@get/`, `@post/`, `@put/`, `@patch/`, `@delete/`)
+```ts twoslash title="client.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { defineSchema } from "@zayne-labs/callapi/utils";
+import { z } from "zod";
 
-When using the `@method-name/` prefix, it's automatically added to request options. You can override it by explicitly passing the `method` option to `callApi`.
+const productSchema = z.object({ id: z.number(), title: z.string() });
 
-```ts title="client.ts"
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	schema: defineSchema({
+		"@get/products": {
+			data: z.array(productSchema),
+		},
+		"@post/products": {
+			body: z.object({ title: z.string() }),
+			data: productSchema,
+		},
+	}),
+});
+
+// Sends a GET request
+const { data: products } = await callApi("@get/products");
+
+// Sends a POST request
+const { data: product } = await callApi("@post/products", {
+	body: { title: "Keyboard" },
+});
+```
+
+## Schema for One Request
+
+A request can set its own `schema`. If the client already has one for that route, this decides what happens to it:
+
+| On the request                                                          | What's used                            |
+| ----------------------------------------------------------------------- | -------------------------------------- |
+| Nothing                                                                 | The client's schema for the route      |
+| `schema: { data }`                                                      | Only this one. The client's is ignored |
+| `schema: ({ currentRouteSchema }) => ({ ...currentRouteSchema, data })` | The client's, with `data` changed      |
+
+An object **replaces** the whole schema for the route, not just the keys you set. To keep the rest, pass a function:
+
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 import { defineSchema } from "@zayne-labs/callapi/utils";
 import { z } from "zod";
@@ -316,205 +295,65 @@ import { z } from "zod";
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
 	schema: defineSchema({
-		// Using method prefix
-		"@post/products": {
-			body: z.object({
-				title: z.string(),
-				price: z.number(),
-			}),
-		},
-
-		// Using method validator
-		"products/:id": {
-			method: z.literal("DELETE"),
+		"/user": {
+			data: z.object({ id: z.number(), name: z.string() }),
 		},
 	}),
 });
-```
 
-## Validation Schema Per Instance
-
-You can define a validation schema for a specific request instead of globally on `createFetchClient`:
-
-```ts title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { z } from "zod";
-
-const callApi = createFetchClient({
-	baseURL: "https://api.example.com",
+// Replaces the schema for this request
+const { data: address } = await callApi("/user", {
+	schema: { data: z.object({ id: z.number(), address: z.string() }) },
 });
 
-const { data, error } = await callApi("/user", {
-	schema: {
-		data: z.object({
-			userId: z.string(),
-			id: z.number(),
-			title: z.string(),
-			completed: z.boolean(),
-		}),
-	},
+// Keeps `data` and adds `errorData`
+const { data: user, error } = await callApi("/user", {
+	schema: ({ currentRouteSchema }) => ({
+		...currentRouteSchema,
+		errorData: z.object({ code: z.string(), message: z.string() }),
+	}),
 });
 ```
 
 ## Custom Validators
 
-Instead of using Zod schemas, you can also provide custom validator functions for any schema field.
-
-These functions receive the input value and can perform custom validation or transformation. They can also be `async` if need be.
+You can use a function in place of a schema. Return the value to accept it, or throw an error to reject it. What you return becomes the final value and its type, so you can also change it. The value could be anything at first, so check it before using it:
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 import { defineSchema } from "@zayne-labs/callapi/utils";
 
-// Simulation: Get allowed domains from config/API
-const waitUntil = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-const getAllowedDomains = async () => {
-	await waitUntil(1000);
-
-	return ["example.com", "company.com"];
-};
-
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
-
 	schema: defineSchema({
-		"/users": {
-			// Async body validator with custom validation
-			body: async (body) => {
-				if (!body || typeof body !== "object") {
-					throw new Error("Invalid request body");
+		"/subscribe": {
+			body: (body) => {
+				if (!body || typeof body !== "object" || !("email" in body)) {
+					throw new Error("Enter your email");
 				}
 
-				// Required fields
-				if (!("name" in body) || typeof body.name !== "string") {
-					throw new Error("Name is required");
+				if (typeof body.email !== "string" || !body.email.includes("@")) {
+					throw new Error("Enter a valid email");
 				}
 
-				if (!("email" in body) || typeof body.email !== "string" || !body.email.includes("@")) {
-					throw new Error("Valid email required");
-				}
-
-				// Validate domain against allowed list
-				const domain = body.email.split("@")[1] ?? "";
-				const allowed = await getAllowedDomains();
-
-				if (!allowed.includes(domain)) {
-					throw new Error(`Email domain ${domain} not allowed`);
-				}
-
-				return {
-					email: body.email.toLowerCase(),
-					name: body.name.trim(),
-				};
-			},
-
-			// Response data validator
-			data: (data) => {
-				if (
-					!data
-					|| typeof data !== "object"
-					|| !("id" in data)
-					|| !("name" in data)
-					|| !("email" in data)
-				) {
-					throw new Error("Invalid response data");
-				}
-
-				return data; // Type will be narrowed to { id: number; name: string; email: string }
+				return { email: body.email.trim().toLowerCase() };
 			},
 		},
 	}),
 });
 
-// @annotate: Types are inferred from validator return types
-const { data } = await callApi("/users", {
-	body: {
-		email: "JOHN@example.com",
-		name: " John ", // Will be trimmed & lowercased.
-	},
+// Sends { email: "john@example.com" }
+await callApi("/subscribe", {
+	method: "POST",
+	body: { email: " JOHN@example.com " },
 });
 ```
 
-Custom validators allow you to:
-
-1. Accept raw input data to validate
-2. Run sync or async validation logic
-3. Transform data if needed (e.g., normalize, sanitize)
-4. Can throw errors for invalid data
-5. Return the validated data (From which TypeScript infers the return type)
-
-## Overriding the base schema for a specific path
-
-You can override the base schema by passing a schema to the `schema` option:
-
-```ts twoslash title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { defineSchema } from "@zayne-labs/callapi/utils";
-import { z } from "zod";
-
-const callApi = createFetchClient({
-	baseURL: "https://api.example.com",
-	schema: defineSchema({
-		"/user": {
-			data: z.object({
-				name: z.string(),
-				id: z.number(),
-			}),
-		},
-	}),
-});
-
-const { data, error } = await callApi("/user", {
-	// @annotate: This will override the base schema for this specific path
-	schema: {
-		data: z.object({
-			id: z.number(),
-			address: z.string(),
-			isVerified: z.boolean(),
-		}),
-	},
-});
-```
-
-## Extending the base schema for a specific path
-
-In case you want to extend the base schema instead of overriding it, you can pass a callback to schema option of the instance, which will be called with the base schema and the specific schema for current path:
-
-```ts twoslash title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { defineSchema } from "@zayne-labs/callapi/utils";
-import { z } from "zod";
-
-const callApi = createFetchClient({
-	baseURL: "https://api.example.com",
-	schema: defineSchema({
-		"/user": {
-			data: z.object({
-				userId: z.string(),
-				id: z.number(),
-				title: z.string(),
-				completed: z.boolean(),
-			}),
-		},
-	}),
-});
-
-const { data, error } = await callApi("/user", {
-	// @annotate: This will extend the base schema for this specific path
-	schema: ({ currentRouteSchema }) => ({
-		...currentRouteSchema,
-		errorData: z.object({
-			code: z.string(),
-			message: z.string(),
-		}),
-	}),
-});
-```
+The function can be async, for example to check the value against your server first.
 
 ## Fallback Route Schema
 
-You can define a fallback schema that applies to all routes not explicitly defined in your schema using the special `@default` key (or use the exported `fallBackRouteSchemaKey` constant):
+Use the `@default` key for rules that apply to every route. A route's own schema is added on top, and wins where both set the same key:
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -523,13 +362,13 @@ import { z } from "zod";
 
 const callApi = createFetchClient({
 	schema: defineSchema({
-		// Fallback schema for all routes
+		// Applies to every route
 		"@default": {
 			headers: z.object({
 				"x-api-key": z.string(),
 			}),
 		},
-		// Specific route schema (takes precedence over fallback)
+		// Has this and the headers above
 		"/users": {
 			data: z.object({
 				id: z.number(),
@@ -539,43 +378,20 @@ const callApi = createFetchClient({
 	}),
 });
 
-// This will use the fallback schema (requires x-api-key header)
+// Needs the x-api-key header, from @default
 // @errors: 2554
 await callApi("/posts");
 
-// This will use both the fallback and specific schema
+// Needs it too, and also checks the response
 // @errors: 2554
 await callApi("/users");
 ```
 
-Alternatively, use the exported constant for better maintainability:
-
-```ts twoslash title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { fallBackRouteSchemaKey } from "@zayne-labs/callapi/constants";
-import { defineSchema } from "@zayne-labs/callapi/utils";
-import { z } from "zod";
-
-const callApi = createFetchClient({
-	schema: defineSchema({
-		[fallBackRouteSchemaKey]: {
-			headers: z.object({
-				"x-api-key": z.string(),
-			}),
-		},
-		"/users": {
-			data: z.object({
-				id: z.number(),
-				name: z.string(),
-			}),
-		},
-	}),
-});
-```
+If you prefer a constant to typing `"@default"`, import `fallBackRouteSchemaKey` from `@zayne-labs/callapi/constants`.
 
 ## Strict Mode
 
-By default, CallAPI allows requests to paths not defined in the schema. Enable strict mode to prevent usage of undefined paths:
+By default, you can still call routes that aren't in the schema. Set `strict` to only allow the ones that are. Anything else is a type error, and a `ValidationError` at runtime:
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -594,10 +410,7 @@ const callApi = createFetchClient({
 				}),
 			},
 		},
-		{
-			// [!code highlight]
-			strict: true, // [!code highlight]
-		}
+		{ strict: true }
 	),
 });
 
@@ -605,22 +418,26 @@ const callApi = createFetchClient({
 const { data, error } = await callApi("/invalid-path");
 ```
 
-## Validation Error Handling
+## Handling Validation Errors
 
-CallAPI throws a `ValidationError` when validation fails. The error includes detailed information about what failed:
+When something doesn't match, `error` is a `ValidationError`. Its `errorData` lists each problem, and `issueCause` says which part failed:
 
-```ts title="client.ts"
+```ts twoslash title="client.ts"
+import { callApi } from "@zayne-labs/callapi";
 import { isValidationError } from "@zayne-labs/callapi/utils";
+import { z } from "zod";
 
-const { data, error } = await callApi("/products/:id", {
-	params: { id: "invalid" }, // Should be a number
+const { data, error } = await callApi("https://api.example.com/users/1", {
+	schema: { data: z.object({ name: z.string() }) },
 });
 
 if (isValidationError(error)) {
-	console.log(error.errorData); // Validation issues array
-	console.log(error.issueCause); // Which schema key caused the validation error
+	console.error(error.issueCause); // "data"
+	console.error(error.errorData); // The list of problems
 }
 ```
+
+Like other errors, it's only thrown if you set [`throwOnError`](/docs/error-handling#throwing-errors). To handle all of them in one place, use the [`onValidationError` hook](/docs/hooks#onvalidationerror).
 
 ## Types
 

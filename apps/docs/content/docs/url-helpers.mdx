@@ -128,10 +128,11 @@ CallApi supports the following HTTP methods via URL prefixes:
 
 Any other method prefix (like `@head/`, `@options/`, `@trace/`) will be ignored and the URL will fall back to the default GET method.
 
-{/* prettier-ignore */}
 <Callout type="warn">
-	- Always include a forward slash after the method prefix (e.g., `@get/` not `@get`)
-	- If both a method prefix and explicit `method` option are provided, the explicit method will be used
+- Always include a forward slash after the method prefix (e.g., `@get/` not `@get`)
+
+- If both a method prefix and explicit `method` option are provided, the explicit method will be used
+
 </Callout>
 
 ## Types

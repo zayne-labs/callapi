@@ -1,0 +1,123 @@
+---
+title: Resumable Downloads
+description: Continue a dropped download from where it stopped instead of starting over
+---
+
+When a large download drops partway through, this plugin asks the server for the rest of the file with a `Range` header and continues the same stream, so the bytes already received aren't fetched again. Progress from `onResponseStream` keeps counting across resumes.
+
+It only kicks in when the server supports it: the first response needs `Accept-Ranges: bytes` and an `ETag`. The `If-Range` header makes sure the file hasn't changed in between; if it has, the server sends the whole new file instead, and the download fails rather than mixing two versions.
+
+```ts twoslash title="resumable-downloads-plugin.ts"
+import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
+import { definePluginWithContext } from "@zayne-labs/callapi/utils";
+
+type ResumableOptions = {
+	maxResumes?: number;
+};
+
+type ResumableContext = GetCallApiContext<{ InferredExtraOptions: ResumableOptions }>;
+
+export const resumableDownloadsPlugin = definePluginWithContext<ResumableContext>()({
+	id: "resumable-downloads",
+	name: "Resumable Downloads",
+
+	middlewares: ({ options }) => {
+		const { maxResumes = 3 } = options;
+
+		return [
+			async (ctx) => {
+				const { init, input } = ctx;
+
+				const response = await ctx.next();
+
+				const etag = response.headers.get("etag");
+				const supportsRanges = response.headers.get("accept-ranges") === "bytes";
+
+				if (!response.ok || !response.body || !etag || !supportsRanges) {
+					return response;
+				}
+
+				let reader = response.body.getReader();
+				let receivedBytes = 0;
+				let resumeCount = 0;
+				let isCancelled = false;
+
+				const switchToBody = (body: NonNullable<Response["body"]>) => {
+					reader = body.getReader();
+					resumeCount++;
+				};
+
+				const resumeFromLastByte = async () => {
+					const headers = new Headers(
+						init?.headers ?? (input instanceof Request ? input.headers : {})
+					);
+
+					headers.set("Range", `bytes=${receivedBytes}-`);
+					// If the file changed since the first response, the server sends 200 with the whole new file instead of 206
+					headers.set("If-Range", etag);
+
+					const nextResponse = await ctx.next({ init: { headers } });
+
+					return nextResponse.status === 206 ? nextResponse.body : null;
+				};
+
+				const readIntoStream = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
+					try {
+						const { done, value } = await reader.read();
+
+						if (done) {
+							controller.close();
+							return;
+						}
+
+						receivedBytes += value.byteLength;
+						controller.enqueue(value);
+					} catch (error) {
+						const canResume = !init?.signal?.aborted && resumeCount < maxResumes;
+						const nextBody = canResume ? await resumeFromLastByte() : null;
+
+						// The stream may have been cancelled while the resume request was in flight
+						if (isCancelled) {
+							await nextBody?.cancel();
+							return;
+						}
+
+						if (!nextBody) {
+							controller.error(error);
+							return;
+						}
+
+						switchToBody(nextBody);
+
+						// Keep reading until a chunk is enqueued, otherwise the stream would wait forever
+						await readIntoStream(controller);
+					}
+				};
+
+				const resumableBody = new ReadableStream<Uint8Array>({
+					cancel: async (reason) => {
+						isCancelled = true;
+						// During a resume the current body has already failed, and cancelling it would reject with that error
+						await reader.cancel(reason).catch(() => {});
+					},
+					pull: readIntoStream,
+				});
+
+				return new Response(resumableBody, response);
+			},
+		];
+	},
+});
+
+const callApi = createFetchClient({
+	plugins: [resumableDownloadsPlugin],
+});
+
+const { data, error } = await callApi("https://example.com/files/large-video.mp4", {
+	maxResumes: 5,
+	responseType: "blob",
+	onResponseStream: ({ event }) => {
+		console.log(`${event.progress.toFixed(1)}%`);
+	},
+});
+```

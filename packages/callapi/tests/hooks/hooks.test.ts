@@ -88,7 +88,7 @@ test("Hook Composition - hooks execute in correct lifecycle order for successful
 
 test("Hook Composition - hooks execute in correct lifecycle order for error requests", async () => {
 	using ignoredMockFetch = createFetchMock();
-	mockFetchError({ error: "Not found" }, 404);
+	mockFetchError({ error: "Not found" }, { status: 404 });
 
 	const executionOrder: string[] = [];
 
@@ -299,7 +299,7 @@ test("Hook Types - onError hook executes for any error", async () => {
 test("Hook Types - onResponseError hook executes for HTTP error responses", async () => {
 	using ignoredMockFetch = createFetchMock();
 	const tracker = createCallTracker();
-	mockFetchError({ error: "Not found" }, 404);
+	mockFetchError({ error: "Not found" }, { status: 404 });
 
 	const { error } = await callTestApi("/test", {
 		onResponseError: (context) => tracker.track("onResponseError", context.response.status),
@@ -314,7 +314,7 @@ test("Hook Types - onRetry hook executes during retry attempts", async () => {
 	using mockFetch = createFetchMock();
 	const tracker = createCallTracker();
 	mockFetch
-		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, 500))
+		.mockResolvedValueOnce(createMockErrorResponse({ error: "Server error" }, { status: 500 }))
 		.mockResolvedValueOnce(createMockResponse({ success: true }));
 
 	await callTestApi("/test", {

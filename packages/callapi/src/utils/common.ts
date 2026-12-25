@@ -2,7 +2,7 @@ import { getAuthHeader } from "../auth";
 import { fetchSpecificKeys } from "../constants/common";
 import { extraOptionDefaults, requestOptionDefaults } from "../constants/defaults";
 import type { RequestContext } from "../hooks";
-import type { Middlewares } from "../middlewares";
+import { composeMiddlewares, type Middleware } from "../middlewares";
 import type { InferHeadersOption } from "../types/conditional-types";
 import type {
 	CallApiExtraOptions,
@@ -20,6 +20,23 @@ import {
 	isSerializableObject,
 	isValidJsonString,
 } from "./guards";
+
+export const logInDebugMode = (context: {
+	level: "error" | "warn";
+	options: Pick<CallApiExtraOptions, "debugMode" | "fullURL">;
+	reason: string;
+	request: Pick<CallApiRequestOptions, "method">;
+}) => {
+	const { level, options, reason, request } = context;
+
+	const { debugMode = extraOptionDefaults.debugMode, fullURL } = options;
+
+	if (!debugMode) return;
+
+	const log = level === "warn" ? console.warn : console.error;
+
+	log(`[CallApi] ${reason}\n  [${request.method}] ${fullURL}`);
+};
 
 export const omitKeys = <
 	TObject extends Record<string, unknown>,
@@ -194,15 +211,18 @@ export const getInitFetchImpl = (customFetchImpl: CallApiExtraOptions["customFet
 
 export const getFetchImpl = (context: {
 	customFetchImpl: CallApiExtraOptions["customFetchImpl"];
-	fetchMiddleware: Middlewares["fetchMiddleware"];
+	middlewares: Middleware[] | undefined;
 	requestContext: RequestContext;
 }) => {
-	const { customFetchImpl, fetchMiddleware, requestContext } = context;
+	const { customFetchImpl, middlewares = [], requestContext } = context;
 
 	const initFetchImpl = getInitFetchImpl(customFetchImpl);
 
-	const resolvedFetchImpl =
-		fetchMiddleware ? fetchMiddleware({ ...requestContext, fetchImpl: initFetchImpl }) : initFetchImpl;
+	const resolvedFetchImpl = composeMiddlewares({
+		fetchImpl: initFetchImpl,
+		middlewares,
+		requestContext,
+	});
 
 	return resolvedFetchImpl;
 };

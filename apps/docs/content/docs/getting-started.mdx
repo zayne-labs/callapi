@@ -14,7 +14,7 @@ Or via CDN:
 
 ```html
 <script type="module">
-	import { callApi } from "https://esm.run/@zayne-labs/callapi@1.10.3";
+	import { callApi } from "https://esm.run/@zayne-labs/callapi@latest";
 </script>
 ```
 
@@ -67,9 +67,7 @@ const dataSchema = z.object({
 });
 
 const { data: validatedData } = await callApi("https://jsonplaceholder.typicode.com/todos/1", {
-	schema: {
-		data: dataSchema,
-	},
+	schema: { data: dataSchema },
 });
 
 // @annotate: Hover over any of the properties to see the type
@@ -79,16 +77,18 @@ The result object format can also be customized using the [`resultMode`](/docs/r
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
+import { z } from "zod";
 
-type Todo = {
-	completed: boolean;
-	id: number;
-	title: string;
-	userId: string;
-};
+const dataSchema = z.object({
+	userId: z.string(),
+	id: z.number(),
+	title: z.string(),
+	completed: z.boolean(),
+});
 
 // @annotate: Hover over the data to see the type
-const data = await callApi<Todo>("https://jsonplaceholder.typicode.com/todos/1", {
+const data = await callApi("https://jsonplaceholder.typicode.com/todos/1", {
+	schema: { data: dataSchema },
 	resultMode: "onlyData",
 });
 ```

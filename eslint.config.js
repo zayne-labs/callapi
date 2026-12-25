@@ -45,6 +45,7 @@ export default zayne(
 		files: [`apps/docs/content/docs/${GLOB_MARKDOWN_CODE}`],
 		rules: {
 			"eslint-comments/disable-enable-pair": "off",
+			"no-await-in-loop": "off",
 			"no-param-reassign": "off",
 			"ts-eslint/consistent-type-definitions": "off",
 		},
@@ -68,10 +69,6 @@ export default zayne(
 		files: ["apps/docs/**/*.{ts,tsx}"],
 	}),
 	"zayne/react/nextjs/rules": (config) => ({
-		...config,
-		files: ["apps/docs/**/*.{ts,tsx}"],
-	}),
-	"zayne/react/refresh/rules": (config) => ({
 		...config,
 		files: ["apps/docs/**/*.{ts,tsx}"],
 	}),

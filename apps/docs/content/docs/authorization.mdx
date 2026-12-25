@@ -1,221 +1,112 @@
 ---
 title: Authorization
-description: Learn how to use convenience authorization helpers callApi provides
+description: Send the Authorization header with every request
 ---
 
-CallApi provides convenient authorization helpers via the `auth` property, making it easy to add authentication headers to your requests without manually constructing Authorization headers.
+The `auth` option sets the `Authorization` header for you. Pass a string to send it as a Bearer token:
 
-## Bearer
-
-Since Bearer is the most common authorization type, passing a string to `auth` automatically generates a `Bearer` Authorization header. You can also use an object with a `bearer` property.
-
-```ts title="api.ts"
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
-// Passing a string
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
-	auth: "my-token", // [!code highlight]
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	auth: "my-token",
 });
 
-// Passing an object
-const result = await callBackendApi("/users/123", {
-	auth: {
-		type: "Bearer",
-		value: "my-token",
-	},
-});
+// Sends "Authorization: Bearer my-token"
+await callApi("/users");
 ```
 
-The above is equivalent to writing the following with Fetch:
+## Tokens That Change
 
-```ts
-fetch("http://localhost:3000/users/123", {
-	headers: {
-		Authorization: `Bearer my-token`,
-	},
-});
-```
-
-You can also pass a function that returns a string or a promise that resolves to a string. This is useful for retrieving tokens dynamically:
+If the token can change, such as after signing in, pass a function. It can be async:
 
 ```ts title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
-});
-
-const result = callBackendApi("/users/123", {
-	auth: {
-		type: "Bearer",
-		value: () => authStore.getToken(),
-	},
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	auth: () => localStorage.getItem("token"),
 });
 ```
 
-<Callout type="info">
-	The function will be called only once when the request is made. If it returns undefined or null, the
-	header will not be added to the request. This allows for conditional authentication.
-</Callout>
+The function runs for every request, and again for every retry, so it always sends the current token. If it returns `null` or `undefined`, no header is sent.
 
-## Token
+## Other Types
 
-Similar to Bearer authorization, but uses `Token` as the header prefix instead of `Bearer`.
+Pass an object to use something other than a Bearer token:
 
-```ts title="api.ts"
+| Type       | You pass                  | Header sent                               |
+| ---------- | ------------------------- | ----------------------------------------- |
+| `"Bearer"` | `value`                   | `Bearer my-token`                         |
+| `"Token"`  | `value`                   | `Token my-token`                          |
+| `"Basic"`  | `username` and `password` | `Basic` and both values encoded as base64 |
+| `"Custom"` | `prefix` and `value`      | `MyPrefix my-token`                       |
+
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
-	auth: {
-		type: "Token",
-		value: "my-token",
-	},
-});
-
-const result = await callBackendApi("/users/123");
-```
-
-The above is equivalent to writing the following with Fetch:
-
-```ts
-fetch("http://localhost:3000/users/123", {
-	headers: {
-		Authorization: `Token my-token`,
-	},
-});
-```
-
-## Basic
-
-Basic authentication adds username and password to the `Authorization` header, automatically base64 encoded.
-
-```ts title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
 	auth: {
 		type: "Basic",
 		username: "my-username",
 		password: "my-password",
 	},
 });
-```
 
-You can also pass async getter functions for the username and password fields.
-
-```ts
-const { data } = await callApi("/api/data", {
-	auth: {
-		type: "Basic",
-		username: async () => await getUsername(),
-		password: async () => await getPassword(),
-	},
+// Sends "Authorization: ApiKey my-key"
+await callApi("/reports", {
+	auth: { type: "Custom", prefix: "ApiKey", value: "my-key" },
 });
 ```
 
-## Custom
+Each of these values can also be a function, just like the token above.
 
-For custom authorization schemes not supported by default, use the `Custom` type with `prefix` and `value` properties.
+## Changing Auth for One Request
+
+A request's `auth` replaces the one from the client. Set it to `null` to send no header:
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	auth: () => getUserToken(),
+});
+
+// Uses the client's token
+await callApi("/profile");
+
+// Uses a different token
+await callApi("/admin", { auth: () => getAdminToken() });
+
+// Sends no Authorization header
+await callApi("/public", { auth: null });
+```
+
+## Refreshing Tokens
+
+When a token expires, the server usually answers with a `401`. You can get a new token and send the request again with [`refetch()`](/docs/hooks#manual-refetching):
 
 ```ts title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
-	auth: {
-		type: "Custom",
-		prefix: "SomePrefix",
-		value: "my-token",
-	},
-});
-
-const result = await callBackendApi("/users/123");
-```
-
-The above is equivalent to writing the following with Fetch:
-
-```ts
-fetch("http://localhost:3000/users/123", {
-	headers: { Authorization: `SomePrefix my-token` },
-});
-```
-
-## Advanced Examples
-
-### Refreshing Tokens
-
-A common use case for `auth` is combining it with error hooks to implement automatic session recovery or token refreshing.
-
-Since the `auth` function is called right before every request, and manual `refetch()` preservation is built-in, you can handle `401 Unauthorized` errors easily:
-
-```ts title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const api = createFetchClient({
+const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
+	auth: () => localStorage.getItem("token"),
 
-	auth: () => getAccessToken(),
+	onResponseError: async ({ options, response }) => {
+		if (response.status !== 401) return;
 
-	onResponseError: async ({ response, options }) => {
-		if (response.status === 401) {
-			const newToken = await refreshToken();
+		const newToken = await refreshToken();
 
-			localStorage.setItem("token", newToken);
+		localStorage.setItem("token", newToken);
 
-			options.refetch();
-		}
+		options.refetch();
 	},
 });
 ```
 
-### Conditional Auth
+The refetched request calls `auth` again, so it sends the new token.
 
-Conditionally trigger authentication by returning `null` or `undefined` from your auth function when the user is not authenticated:
-
-```ts title="api.ts"
-const client = createFetchClient({
-	baseURL: "https://api.example.com",
-
-	auth: async () => {
-		// Only add auth if user is logged in
-		const isLoggedIn = await checkAuthStatus();
-
-		// Returning null means no auth header will be added
-		return isLoggedIn ? await getToken() : null;
-	},
-});
-
-// Or dynamically per-request
-async function makeRequest(endpoint: string, requiresAuth: boolean) {
-	return callApi(endpoint, {
-		auth: requiresAuth ? () => getToken() : undefined,
-	});
-}
-```
-
-### Global Auth with Override
-
-Define a global authentication strategy when creating a client and override or disable it for specific requests:
-
-```ts title="api.ts"
-const client = createFetchClient({
-	baseURL: "https://api.example.com",
-	auth: () => getSessionToken(),
-});
-
-// Uses the global auth token
-const userData = await client("/api/user");
-
-// Override with a different token for a specific request
-const adminData = await client("/api/admin", {
-	auth: () => getAdminToken(),
-});
-
-// Disable auth entirely for a specific request
-const publicData = await client("/api/public", {
-	auth: undefined,
-});
-```
+<Callout type="info">
+	If several requests fail at once, this refreshes the token once for each of them. The [auth
+	plugin](/docs/plugins/auth) shares one refresh between them, and tells you when the session has ended.
+</Callout>

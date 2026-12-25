@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { StreamProgressEvent } from "../../src/stream";
 import { callTestApi } from "../test-setup/callapi-setup";
 import { createCallTracker } from "../test-setup/common";
@@ -126,6 +126,87 @@ test("onResponseStream - progress never reaches 100% until completion (epsilon c
 	const lastEvent = events[2];
 	expect(lastEvent?.progress).toBe(100);
 	expect(lastEvent?.chunk).toBeNull();
+});
+
+const mockClockTimes = (times: number[]) => {
+	const queue = [...times];
+	const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => queue.shift() ?? 0);
+
+	onTestFinished(() => nowSpy.mockRestore());
+};
+
+const createChunkedStream = (chunks: string[]) =>
+	new ReadableStream({
+		start(controller) {
+			for (const chunk of chunks) {
+				controller.enqueue(new TextEncoder().encode(chunk));
+			}
+			controller.close();
+		},
+	});
+
+test("onResponseStream - reports speed and remaining time when content-length is known", async () => {
+	using mockFetch = createFetchMock();
+
+	mockFetch.mockResolvedValue(
+		new Response(createChunkedStream(["aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"]), {
+			headers: { "Content-Length": "30" },
+		})
+	);
+
+	// == One clock read per non-final event: start, then one per chunk, 1s apart
+	mockClockTimes([0, 1000, 2000, 3000]);
+
+	const tracker = createCallTracker();
+
+	await callTestApi("https://api.example.com/stream-speed", {
+		onResponseStream: (context) => {
+			tracker.track("progress", context.event);
+		},
+	});
+
+	const events = tracker.getCalls().map((call) => call.args[1] as StreamProgressEvent);
+	expect(events).toHaveLength(5);
+
+	expect(events[0]?.speed).toBe(0);
+	expect(events[0]?.remainingTime).toBeUndefined();
+
+	expect(events[1]?.speed).toBe(10);
+	expect(events[1]?.remainingTime).toBe(2000);
+
+	expect(events[2]?.speed).toBe(10);
+	expect(events[2]?.remainingTime).toBe(1000);
+
+	expect(events[3]?.speed).toBe(10);
+	expect(events[3]?.remainingTime).toBeUndefined();
+
+	expect(events[4]?.speed).toBe(10);
+	expect(events[4]?.remainingTime).toBe(0);
+});
+
+test("onResponseStream - leaves remaining time undefined without content-length", async () => {
+	using mockFetch = createFetchMock();
+
+	mockFetch.mockResolvedValue(new Response(createChunkedStream(["aaaaaaaaaa", "bbbbbbbbbb"])));
+
+	mockClockTimes([0, 1000, 2000]);
+
+	const tracker = createCallTracker();
+
+	await callTestApi("https://api.example.com/stream-speed-unknown", {
+		onResponseStream: (context) => {
+			tracker.track("progress", context.event);
+		},
+	});
+
+	const events = tracker.getCalls().map((call) => call.args[1] as StreamProgressEvent);
+	expect(events).toHaveLength(4);
+
+	expect(events[1]?.speed).toBe(10);
+	expect(events[1]?.remainingTime).toBeUndefined();
+	expect(events[2]?.remainingTime).toBeUndefined();
+
+	expect(events[3]?.remainingTime).toBe(0);
 });
 
 test("onRequestStream - tracks upload progress for ReadableStream body", async () => {

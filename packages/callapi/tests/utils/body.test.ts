@@ -70,3 +70,11 @@ test("Body conversion utils - toFormData handles objects with null prototype", (
 	data.name = "John";
 	expect(toFormData(data).get("name")).toBe("John");
 });
+
+test("Body conversion utils - toFormData leaves out undefined and keeps null", () => {
+	const formData = toFormData({ file: undefined, middleName: null, tags: ["js", undefined] });
+
+	expect(formData.has("file")).toBe(false);
+	expect(formData.get("middleName")).toBe("null");
+	expect(formData.getAll("tags")).toEqual(["js"]);
+});

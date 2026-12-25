@@ -1,0 +1,188 @@
+---
+title: Auth
+description: Attach auth tokens, refresh expired sessions and refetch, or redirect when the session is gone
+---
+
+The auth plugin adds the auth header from your token store, refreshes the session when a request fails with `401`, and refetches the request with the new token. When the session cannot be recovered, it calls `onAuthFailure` (e.g. to redirect to a sign-in page).
+
+## Installation
+
+```package-install
+@zayne-labs/callapi-plugins @zayne-labs/callapi
+```
+
+## Quick Start
+
+```ts title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+import { authPlugin, defineTokenStore, type RefreshResult } from "@zayne-labs/callapi-plugins/auth";
+
+const tokenStore = defineTokenStore({
+	getAccessToken: () => localStorage.getItem("accessToken"),
+	getRefreshToken: () => localStorage.getItem("refreshToken"),
+	clear: () => {
+		localStorage.removeItem("accessToken");
+		localStorage.removeItem("refreshToken");
+	},
+});
+
+export const callMainApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [
+		authPlugin({
+			tokenStore,
+
+			refresh: async ({ refreshToken }): Promise<RefreshResult> => {
+				const result = await callMainApi<{ access: string }>("/token/refresh", {
+					body: { refresh: refreshToken },
+					meta: { auth: { skip: true } },
+					method: "POST",
+				});
+
+				if (result.data) {
+					localStorage.setItem("accessToken", result.data.access);
+				}
+
+				return result;
+			},
+
+			authFailureDelay: 1500,
+			onAuthFailure: () => window.location.replace("/auth/signin"),
+			routesToExemptFromAuthFailure: ["/auth/**"],
+		}),
+	],
+});
+```
+
+`defineTokenStore` returns the object you pass it. It lets TypeScript catch a misspelled method, such as `getAcessToken`, which would otherwise send requests without a token. Every method is optional and can be async.
+
+## How it works
+
+1. **Before a request is sent**, the plugin reads the access token from `tokenStore` and adds it as an `Authorization: Bearer <token>` header. To send the refresh token instead, set `tokenToAdd: "getRefreshToken"`.
+2. **When a request fails with a `401`**, the plugin calls your `refresh` function, then sends the request again with the new token. To refresh on other errors, set `shouldRefresh`.
+3. **When several requests fail at the same time**, `refresh` runs once and they all wait for it. If another request already refreshed the token, the failed request is sent again without a second refresh.
+4. **If the request still gets a `401` after a refresh**, the plugin stops and treats the session as over, so it can't loop forever. By default, CallApi sends a request again only once. Change this with the [`refetchAttempts`](/docs/hooks#manual-refetching) option.
+
+<Callout type="warn">
+	If `refresh` uses the same client, set `meta: { auth: { skip: true } }` on its request, as in the example
+	above. Without it, a `401` from the refresh request waits for the refresh to finish, while the refresh
+	waits for that request, so both hang.
+</Callout>
+
+### When the session can't be recovered
+
+The plugin:
+
+1. Calls `tokenStore.clear`, unless a newer session was stored in the meantime.
+2. Calls `onAuthFailure` after `authFailureDelay`, once for all the requests that failed together.
+3. Returns an `AuthFailureError` (`error.name === "AuthFailureError"`).
+
+The `reason` passed to `onAuthFailure` is one of:
+
+| Reason                  | When                                                        |
+| ----------------------- | ----------------------------------------------------------- |
+| `unauthorized`          | No `refresh` is configured                                  |
+| `missing-refresh-token` | `tokenStore.getRefreshToken` returned no token              |
+| `refresh-failed`        | The refresh was rejected                                    |
+| `refetch-limit-reached` | The refetched request failed again with the refreshed token |
+
+Without `refresh`, the plugin works as a plain "redirect on auth error" plugin.
+
+### Rejected or just offline?
+
+A refresh can fail because the session is over, or because the connection dropped. Only the first one signs the user out:
+
+`refresh` tells the plugin which one it was through what it returns:
+
+| `refresh` returns                                                    | What the plugin does                                      |
+| -------------------------------------------------------------------- | --------------------------------------------------------- |
+| A CallApi result without an error, or `true`                         | Sends the request again                                   |
+| A CallApi result with a `4xx` error (not `408` or `429`), or `false` | Ends the session                                          |
+| A CallApi result with any other error, such as a lost connection     | Keeps the session and returns that error from the request |
+
+Throwing an error does the same as returning a result with that error.
+
+Return the CallApi result when you have one. Use `true` and `false` when you refresh with something else, such as an auth SDK.
+
+<Callout>
+	If `refresh` returns the result of a request made with the same client, add the `Promise<RefreshResult>`
+	return type, as in the [Quick Start](#quick-start). Without it, TypeScript can't work out the client's type.
+</Callout>
+
+### Exempt pages
+
+On pages in `routesToExemptFromAuthFailure`, or with `skipAuthFailure`, `onAuthFailure` isn't called and the request keeps its original error. A wrong password on `/auth/signin` still says "Invalid credentials".
+
+### On the server
+
+`onAuthFailure` never runs on the server, so a redirect in it is safe there. Requests share a refresh only when they have the same refresh token, so one user can't get another user's session.
+
+## Working with other plugins
+
+The [notify plugin](/docs/plugins/notify) works with this one without any setup: it shows nothing for a `401` that gets fixed, and one message when the session is over.
+
+In your own plugins, wait for `meta.auth.finalError` in `onError`. It resolves with the error that is left, or `null` when there's nothing to report. It's only set on errors that the auth plugin handles.
+
+```ts
+const onError = async ({ error, options }) => {
+	const authError = options.meta?.auth?.finalError;
+
+	const finalError = authError ? await authError : error;
+
+	if (!finalError) return;
+
+	report(finalError);
+};
+```
+
+<Callout type="warn">
+	With `hooksExecutionMode: "sequential"`, register `authPlugin` **before** other plugins that define
+	`onResponseError`, so its hook starts first.
+</Callout>
+
+## Typed routes and errors
+
+Pass your page routes and error type to check the route options and type the error in `shouldRefresh`:
+
+```ts
+import { authPlugin, type GetAuthPluginContext } from "@zayne-labs/callapi-plugins/auth";
+
+type AuthContext = GetAuthPluginContext<{
+	ErrorData: { code: string };
+	PageRoute: "/auth/signin" | "/dashboard";
+}>;
+
+authPlugin<AuthContext>({
+	routesToExemptFromAuthFailure: ["/auth/signin"],
+	shouldRefresh: (error) => error.errorData.code === "token_not_valid",
+});
+```
+
+## Per-request options
+
+Every option can be overridden for a single request under `meta.auth`:
+
+```ts
+await callMainApi("/public/posts", {
+	meta: { auth: { skip: true } },
+});
+```
+
+## Options
+
+| Option                          | Type                                                             | Default                               |
+| ------------------------------- | ---------------------------------------------------------------- | ------------------------------------- |
+| `tokenStore`                    | `{ getAccessToken?, getRefreshToken?, clear? }`                  | —                                     |
+| `tokenToAdd`                    | `"getAccessToken" \| "getRefreshToken"`                          | `"getAccessToken"`                    |
+| `refresh`                       | `({ refreshToken }) => Awaitable<RefreshResult>`                 | —                                     |
+| `shouldRefresh`                 | `(error) => boolean`                                             | status is `401`                       |
+| `onAuthFailure`                 | `({ reason, options, request }) => Awaitable<void>`              | —                                     |
+| `authFailureDelay`              | `number` (ms)                                                    | `0`                                   |
+| `authFailureMessage`            | `string`                                                         | `"Session is missing or has expired"` |
+| `requireRefreshToken`           | `boolean` – fail before sending if there is no refresh token     | `false`                               |
+| `routesToSkip`                  | `RoutePattern[]` – pages where the plugin is off, as with `skip` | —                                     |
+| `routesToExemptFromAuthFailure` | `RoutePattern[]`                                                 | —                                     |
+| `skip`                          | `boolean` – add no token and don't refresh                       | —                                     |
+| `skipAuthFailure`               | `boolean`                                                        | —                                     |
+
+Route patterns are matched against the current page: `/dashboard` matches only that page, `/dashboard/**` matches it and everything nested under it, and nothing matches outside the browser.

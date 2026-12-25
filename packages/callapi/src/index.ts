@@ -17,9 +17,15 @@ export type {
 	SuccessContext,
 } from "./hooks";
 
-export type { RefetchOptions } from "./refetch";
+export type { RefetchOptions, RefetchResult } from "./refetch";
 
-export type { FetchImpl, FetchMiddlewareContext, Middlewares } from "./middlewares";
+export type {
+	FetchImpl,
+	Middleware,
+	MiddlewareContext,
+	MiddlewareOptions,
+	NextOptions,
+} from "./middlewares";
 
 export type { CallApiPlugin, PluginHooks, PluginMiddlewares, PluginSetupContext } from "./plugins";
 
@@ -52,7 +58,6 @@ export type {
 	CallApiParameters,
 	CallApiRequestOptions,
 	CallApiResultLoose as CallApiResult,
-	InstanceContext,
 	Register,
 } from "./types/options-types";
 

@@ -1,4 +1,3 @@
-import { extraOptionDefaults } from "./constants";
 import type { CallApiExtraOptions } from "./types/options-types";
 import type { AnyString, UnmaskType } from "./types/type-helpers";
 import { toSearchParams } from "./utils/external";
@@ -23,32 +22,6 @@ const isBracePathParam = (segment: string | undefined) => {
 	return Boolean(segment?.startsWith("{") && segment.endsWith("}"));
 };
 
-const handleArrayParams = (url: string, params: Extract<CallApiExtraOptions["params"], unknown[]>) => {
-	const placeholders: string[] = [];
-
-	const urlSegments = url.split("/");
-
-	for (const segment of urlSegments) {
-		if (!isColonPathParam(segment) && !isBracePathParam(segment)) continue;
-
-		placeholders.push(segment);
-	}
-
-	let resolvedURL = url;
-
-	for (const index of placeholders.keys()) {
-		const placeholder = placeholders[index];
-
-		if (placeholder === undefined) continue;
-
-		const paramValue = params[index];
-
-		resolvedURL = resolvedURL.replace(placeholder, () => encodeParamValue(paramValue));
-	}
-
-	return resolvedURL;
-};
-
 const getPathParamKey = (segment: string) => {
 	if (isColonPathParam(segment)) {
 		return segment.slice(1);
@@ -61,35 +34,38 @@ const getPathParamKey = (segment: string) => {
 	return null;
 };
 
-const handleObjectParams = (
-	url: string,
-	params: Extract<CallApiExtraOptions["params"], Record<string, unknown>>
-) => {
-	const urlSegments = url.split("/");
-
-	for (const segmentIndex of urlSegments.keys()) {
-		const segment = urlSegments[segmentIndex];
-
-		if (segment === undefined) continue;
-
-		const paramKey = getPathParamKey(segment);
-
-		if (paramKey === null || !Object.hasOwn(params, paramKey)) continue;
-
-		const paramValue = params[paramKey];
-
-		urlSegments[segmentIndex] = encodeParamValue(paramValue);
-	}
-
-	return urlSegments.join("/");
-};
-
 const mergeUrlWithParams = (url: string, params: CallApiExtraOptions["params"]) => {
 	if (!params) {
 		return url;
 	}
 
-	const newUrl = isArray(params) ? handleArrayParams(url, params) : handleObjectParams(url, params);
+	let paramIndex = 0;
+
+	const resolveSegment = (segment: string) => {
+		const paramKey = getPathParamKey(segment);
+
+		if (paramKey === null) {
+			return segment;
+		}
+
+		if (isArray(params)) {
+			const paramValue = params[paramIndex];
+			paramIndex++;
+
+			return encodeParamValue(paramValue);
+		}
+
+		if (!Object.hasOwn(params, paramKey)) {
+			return segment;
+		}
+
+		return encodeParamValue(params[paramKey]);
+	};
+
+	const newUrl = url
+		.split("/")
+		.map((segment) => resolveSegment(segment))
+		.join("/");
 
 	return newUrl;
 };
@@ -207,12 +183,8 @@ const getFullURL = (initURL: string, baseURL: string | undefined) => {
 	return normalizedInitURL ? `${normalizedBaseURL}/${normalizedInitURL}` : normalizedBaseURL;
 };
 
-export const getFullAndNormalizedURL = (
-	options: GetFullURLOptions & {
-		debugMode: CallApiExtraOptions["debugMode"];
-	}
-) => {
-	const { baseURL, debugMode, initURL, params, query } = options;
+export const getFullAndNormalizedURL = (options: GetFullURLOptions) => {
+	const { baseURL, initURL, params, query } = options;
 
 	const normalizedInitURL = normalizeURL(initURL);
 
@@ -221,20 +193,19 @@ export const getFullAndNormalizedURL = (
 		baseURL
 	);
 
-	if (
-		(debugMode ?? extraOptionDefaults.debugMode)
-		&& !isAbsoluteHTTPURL(fullURL)
-		&& !URL.canParse(fullURL)
-	) {
-		console.error(
-			`Relative URL '${fullURL}' may fail during SSR. Set an absolute 'baseURL' for server-side requests.`
-		);
-	}
-
 	return {
 		fullURL,
 		normalizedInitURL,
 	};
+};
+
+/**
+ * @description Browsers resolve relative URLs against the current page. Servers have no page, so `fetch` throws there.
+ */
+export const isUnresolvableRelativeURL = (fullURL: string) => {
+	const hasPageURL = "location" in globalThis;
+
+	return !hasPageURL && !isAbsoluteHTTPURL(fullURL) && !URL.canParse(fullURL);
 };
 
 export type AllowedQueryParamValues = UnmaskType<boolean | number | string>;

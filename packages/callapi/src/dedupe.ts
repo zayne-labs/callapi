@@ -1,6 +1,6 @@
 import { extraOptionDefaults } from "./constants/defaults";
 import type { RequestContext } from "./hooks";
-import { toStreamableRequest, toStreamableResponse } from "./stream";
+import { toStreamableResponse } from "./stream";
 import type { AnyString, Awaitable, UnmaskType } from "./types/type-helpers";
 import { waitFor } from "./utils/common";
 import { isFunction } from "./utils/guards";
@@ -195,7 +195,7 @@ export const createDedupeManager = async (context: DedupeContext) => {
 				prevRequestInfo.responsePromise
 			:	fetchApi(
 					localOptions.fullURL as NonNullable<typeof localOptions.fullURL>,
-					toStreamableRequest(streamContext)
+					localRequest as RequestInit
 				);
 
 		$RequestInfoCache?.set({ controller: newFetchController, responsePromise });
@@ -304,15 +304,11 @@ export type DedupeOptions = {
 	 * Custom key generator for request deduplication.
 	 *
 	 * Override the default key generation strategy to control exactly which requests
-	 * are considered duplicates. The default key combines URL, method, body, and
-	 * relevant headers (excluding volatile ones like 'Date', 'Authorization', etc.).
+	 * are considered duplicates.
 	 *
 	 * **Default Key Generation:**
-	 * The auto-generated key includes:
-	 * - Full request URL (including query parameters)
-	 * - HTTP method (GET, POST, etc.)
-	 * - Request body (for POST/PUT/PATCH requests)
-	 * - Stable headers (excludes Date, Authorization, User-Agent, etc.)
+	 * Two requests are duplicates when they send the same full URL (including the query string), method,
+	 * headers, body and `auth`. Requests with a file or stream body have no key, so they are never deduplicated.
 	 *
 	 * **Custom Key Best Practices:**
 	 * - Include only the parts of the request that should affect deduplication
@@ -344,7 +340,7 @@ export type DedupeOptions = {
 	 * // Include specific headers in deduplication
 	 * const apiCall = callApi("/api/data", {
 	 *   dedupeKey: (context) => {
-	 *     const authHeader = context.request.headers.get("Authorization");
+	 *     const authHeader = context.request.headers.Authorization;
 	 *     return `${context.options.fullURL}-${authHeader}`;
 	 *   }
 	 * });
@@ -367,7 +363,7 @@ export type DedupeOptions = {
 	 * });
 	 * ```
 	 *
-	 * @default Auto-generated from request details
+	 * @default The full URL, method, headers, body and `auth`
 	 */
 	dedupeKey?: string | ((context: RequestContext) => string | undefined);
 
@@ -399,22 +395,22 @@ export type DedupeOptions = {
 	 *
 	 * // Search-as-you-type with cancel strategy
 	 * const handleSearch = async (query: string) => {
-	 *   try {
-	 *     const { data } = await callApi("/api/search", {
-	 *       method: "POST",
-	 *       body: { query },
-	 *       dedupeStrategy: "cancel",
-	 *       dedupeKey: "search" // Cancel previous searches, only latest one goes through
-	 *     });
+	 *   const { data, error } = await callApi("/api/search", {
+	 *     method: "POST",
+	 *     body: { query },
+	 *     dedupeStrategy: "cancel",
+	 *     dedupeKey: "search" // Cancel previous searches, only latest one goes through
+	 *   });
 	 *
-	 *     updateSearchResults(data);
-	 *   } catch (error) {
-	 *     if (error.name === "AbortError") {
-	 *       // Previous search cancelled - (expected behavior)
-	 *       return;
-	 *     }
+	 *   // A newer search replaced this one
+	 *   if (error?.name === "AbortError") return;
+	 *
+	 *   if (error) {
 	 *     console.error("Search failed:", error);
+	 *     return;
 	 *   }
+	 *
+	 *   updateSearchResults(data);
 	 * };
 	 *
 	 * ```

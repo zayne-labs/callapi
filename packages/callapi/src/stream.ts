@@ -19,6 +19,16 @@ export type StreamProgressEvent = {
 	 */
 	progress: number;
 	/**
+	 * Estimated time remaining in milliseconds.
+	 *
+	 * `undefined` when it can't be estimated yet, or when the total size is unknown (no `content-length`). `0` on the final completion tick.
+	 */
+	remainingTime: number | undefined;
+	/**
+	 * Transfer speed in bytes per second, averaged over the most recent chunks
+	 */
+	speed: number;
+	/**
 	 * Total size of data in bytes
 	 */
 	totalBytes: number;
@@ -41,7 +51,7 @@ type CreateProgressEventOptions = Omit<StreamProgressEvent, "chunk" | "progress"
 	);
 
 const createProgressEvent = (options: CreateProgressEventOptions): StreamProgressEvent => {
-	const { chunk, isDone, totalBytes, transferredBytes } = options;
+	const { chunk, isDone, remainingTime, speed, totalBytes, transferredBytes } = options;
 
 	let percentage = totalBytes === 0 ? 0 : transferredBytes / totalBytes;
 
@@ -57,9 +67,56 @@ const createProgressEvent = (options: CreateProgressEventOptions): StreamProgres
 	return {
 		chunk,
 		progress,
+		remainingTime,
+		speed,
 		totalBytes,
 		transferredBytes,
 	};
+};
+
+const speedSampleSize = 10;
+
+const createSpeedTracker = () => {
+	const samples: Array<{ bytes: number; time: number }> = [];
+
+	const speedTracker = (transferredBytes: number) => {
+		const currentSample = { bytes: transferredBytes, time: performance.now() };
+
+		samples.push(currentSample);
+
+		if (samples.length > speedSampleSize) {
+			samples.shift();
+		}
+
+		const oldestSample = samples[0] as (typeof samples)[number];
+
+		const elapsedSeconds = (currentSample.time - oldestSample.time) / 1000;
+
+		if (elapsedSeconds <= 0) {
+			return 0;
+		}
+
+		const bytesSinceOldestSample = currentSample.bytes - oldestSample.bytes;
+
+		return bytesSinceOldestSample / elapsedSeconds;
+	};
+
+	return speedTracker;
+};
+
+const estimateRemainingTime = (options: {
+	hasKnownTotal: boolean;
+	speed: number;
+	totalBytes: number;
+	transferredBytes: number;
+}) => {
+	const { hasKnownTotal, speed, totalBytes, transferredBytes } = options;
+
+	const remainingBytes = totalBytes - transferredBytes;
+
+	if (!hasKnownTotal || speed <= 0 || remainingBytes <= 0) return;
+
+	return (remainingBytes / speed) * 1000;
 };
 
 const estimateBodySize = (body: RequestContext["request"]["body"]): number => {
@@ -103,8 +160,12 @@ const createTrackedStream = (streamOptions: {
 }) => {
 	const { initialTotalBytes, onStream, streamBody } = streamOptions;
 
+	const hasKnownTotal = initialTotalBytes > 0;
+	const trackSpeed = createSpeedTracker();
+
 	let totalBytes = initialTotalBytes;
 	let transferredBytes = 0;
+	let speed = 0;
 
 	const reportProgress = async (
 		progressOptions: DistributivePick<CreateProgressEventOptions, "chunk" | "isDone">
@@ -112,14 +173,34 @@ const createTrackedStream = (streamOptions: {
 		const { chunk, isDone } = progressOptions;
 
 		if (isDone) {
-			await onStream(createProgressEvent({ chunk: null, isDone: true, totalBytes, transferredBytes }));
+			await onStream(
+				createProgressEvent({
+					chunk: null,
+					isDone: true,
+					remainingTime: 0,
+					speed,
+					totalBytes,
+					transferredBytes,
+				})
+			);
 			return;
 		}
 
 		transferredBytes += chunk.byteLength;
 		totalBytes = Math.max(totalBytes, transferredBytes);
+		speed = trackSpeed(transferredBytes);
 
-		await onStream(createProgressEvent({ chunk, totalBytes, transferredBytes }));
+		const remainingTime = estimateRemainingTime({ hasKnownTotal, speed, totalBytes, transferredBytes });
+
+		await onStream(
+			createProgressEvent({
+				chunk,
+				remainingTime,
+				speed,
+				totalBytes,
+				transferredBytes,
+			})
+		);
 	};
 
 	return streamBody.pipeThrough(
@@ -138,31 +219,31 @@ const createTrackedStream = (streamOptions: {
 	);
 };
 
-type ToStreamableRequestContext = RequestContext;
+type ToStreamableRequestContext = RequestContext & {
+	init: RequestInit | undefined;
+};
 
-export const toStreamableRequest = (context: ToStreamableRequestContext): Request | RequestInit => {
-	const { baseConfig, config, options, request } = context;
+export const toStreamableRequest = (context: ToStreamableRequestContext): RequestInit | undefined => {
+	const { baseConfig, config, init, options, request } = context;
 
-	if (!options.onRequestStream || !request.body) {
-		return request as RequestInit;
+	if (!options.onRequestStream || !init?.body) {
+		return init;
 	}
 
 	const requestInstance = new Request(
 		options.fullURL as NonNullable<typeof options.fullURL>,
-		{ ...request, duplex: "half" } as RequestInit
+		{ ...init, duplex: "half" } as RequestInit
 	);
 
 	const contentLength = requestInstance.headers.get("content-length");
 
 	const initialTotalBytes =
-		contentLength ?
-			Math.max(0, Number(contentLength) || 0)
-		:	estimateBodySize(config.body ?? request.body);
+		contentLength ? Math.max(0, Number(contentLength) || 0) : estimateBodySize(init.body);
 
 	const streamBody = requestInstance.body;
 
 	if (!streamBody) {
-		return requestInstance;
+		return init;
 	}
 
 	const requestStreamContext = {
@@ -181,11 +262,13 @@ export const toStreamableRequest = (context: ToStreamableRequestContext): Reques
 		streamBody,
 	});
 
-	return new Request(requestInstance, {
+	return {
+		...init,
 		body: trackedStream,
 		duplex: "half",
-		method: requestInstance.method,
-	} as RequestInit);
+		// == These include the `Content-Type` boundary generated for FormData bodies
+		headers: requestInstance.headers,
+	} as RequestInit;
 };
 
 type StreamableResponseContext = RequestContext & {

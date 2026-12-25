@@ -23,7 +23,7 @@ test("Basic Requests - callTestApi makes GET request by default", async () => {
 
 test("Basic Requests - callTestApi makes requests with different HTTP methods", async () => {
 	using mockFetch = createFetchMock();
-	mockFetchSuccess(mockUser, 201);
+	mockFetchSuccess(mockUser, { status: 201 });
 
 	const result = await callTestApi("https://api.example.com/users", {
 		body: { email: "john@example.com", name: "John" },
@@ -48,7 +48,7 @@ test("Basic Requests - callTestApi makes requests with different HTTP methods", 
 test("Basic Requests - callTestApi handles request body serialization correctly", async () => {
 	using mockFetch = createFetchMock();
 
-	mockFetchSuccess(mockUser, 201);
+	mockFetchSuccess(mockUser, { status: 201 });
 
 	const requestData = { email: "john@example.com", name: "John" };
 
@@ -91,7 +91,7 @@ test("Basic Requests - callTestApi handles custom headers correctly", async () =
 
 test("Basic Requests - callTestApi extracts method from URL prefix", async () => {
 	using mockFetch = createFetchMock();
-	mockFetchSuccess(mockUser, 201);
+	mockFetchSuccess(mockUser, { status: 201 });
 
 	await callTestApi("@post/https://api.example.com/users", {
 		body: { name: "John" },

@@ -14,7 +14,7 @@ export interface RefetchOptions {
 	 * Maximum number of times `refetch()` can re-run the original request.
 	 *
 	 * Guards against infinite loops, e.g. when a token refresh keeps failing with `401`.
-	 * Once the limit is reached, `refetch()` does nothing.
+	 * Once the limit is reached, `refetch()` does nothing and returns `willRefetch: false`.
 	 * Can be overridden for a single call with `refetch({ maxAttempts })`.
 	 *
 	 * @default 1
@@ -29,7 +29,25 @@ export type RefetchFnOptions = {
 	maxAttempts?: number;
 };
 
-export type RefetchFn = (refetchOptions?: RefetchFnOptions) => void;
+export type RefetchResult = {
+	/**
+	 * The limit that applied to this call, from `maxAttempts` or `refetchAttempts`.
+	 */
+	maxAttempts: number;
+	/**
+	 * How many refetches had already run before this call.
+	 */
+	refetchCount: number;
+	/**
+	 * Whether the request will run again. `false` when the limit has been reached.
+	 */
+	willRefetch: boolean;
+};
+
+/**
+ * Schedules the original request to run again once the current hooks finish.
+ */
+export type RefetchFn = (refetchOptions?: RefetchFnOptions) => RefetchResult;
 
 export type RefetchManagerResult = {
 	handleRefetch: () => Promise<CallApiResultLoose<unknown, unknown>> | null;
@@ -49,12 +67,18 @@ export const createRefetchManager = (
 	let shouldAttemptRefetch = false;
 
 	const refetch: RefetchManagerResult["refetch"] = (refetchOptions) => {
-		const maxRefetchAttempts =
+		const maxAttempts =
 			refetchOptions?.maxAttempts ?? options.refetchAttempts ?? extraOptionDefaults.refetchAttempts;
 
-		if (currentRefetchAttemptCount >= maxRefetchAttempts) return;
+		if (currentRefetchAttemptCount < maxAttempts) {
+			shouldAttemptRefetch = true;
+		}
 
-		shouldAttemptRefetch = true;
+		return {
+			maxAttempts,
+			refetchCount: currentRefetchAttemptCount,
+			willRefetch: shouldAttemptRefetch,
+		};
 	};
 
 	const handleRefetch: RefetchManagerResult["handleRefetch"] = () => {
@@ -66,6 +90,7 @@ export const createRefetchManager = (
 
 		return callApi(callApiArgs.initURL, {
 			...callApiArgs.config,
+			// eslint-disable-next-line ts-eslint/no-deprecated -- Core is the one place meant to set this internal counter
 			"~refetchAttemptCount": currentRefetchAttemptCount + 1,
 		});
 	};

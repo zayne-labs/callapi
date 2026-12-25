@@ -11,6 +11,8 @@ Most migrations are mechanical. The main thing is deciding how you want errors t
 - CallApi returns `{ data, error, response }` by default.
 - If you want throwing behavior, use `throwOnError: true`.
 
+Upgrading from CallApi v1? See the [v2 post](/blog/v2#upgrading-from-v1) instead.
+
 ## Install
 
 ```package-install
@@ -426,7 +428,7 @@ import { z } from "zod";
 const userSchema = z.object({
 	id: z.number(),
 	name: z.string(),
-	email: z.string().email(),
+	email: z.email(),
 });
 
 const { data: user, error } = await callApi("/users/:id", {

@@ -2,15 +2,15 @@
 /* eslint-disable ts-eslint/no-unsafe-call -- Ignore */
 import { createFetchClient } from "@zayne-labs/callapi";
 import { expect, test, vi } from "vitest";
-import { loggerPlugin } from "../../src/plugins/logger/logger";
 import {
 	createFetchMock,
 	createMockErrorResponse,
 	createMockResponse,
 	mockFetchError,
 	mockFetchSuccess,
-} from "../test-setup/fetch-mock";
-import { mockUser } from "../test-setup/fixtures";
+} from "../../../tests/test-setup/fetch-mock";
+import { mockUser } from "../../../tests/test-setup/fixtures";
+import { loggerPlugin } from "./logger";
 
 test("Logger Plugin - plugin initializes with correct metadata", () => {
 	const plugin = loggerPlugin();
@@ -494,4 +494,44 @@ test("Logger Plugin - produces one distinguishable log per parallel request", as
 	expect(successMessages).toHaveLength(2);
 	expect(successMessages.filter((call) => call[0]?.toString().includes("/slow"))).toHaveLength(1);
 	expect(successMessages.filter((call) => call[0]?.toString().includes("/fast"))).toHaveLength(1);
+});
+
+test.each([
+	{ enabled: { onError: true, onResponseError: false }, expectedLogs: 0 },
+	{ enabled: { onResponse: true, onResponseError: false }, expectedLogs: 0 },
+	{ enabled: { onError: true }, expectedLogs: 1 },
+	{ enabled: { onError: false, onResponseError: true }, expectedLogs: 1 },
+	{ enabled: { onError: true, onResponse: false }, expectedLogs: 0 },
+])("Logger Plugin - a specific setting wins over a general one: $enabled", async (testCase) => {
+	const { enabled, expectedLogs } = testCase;
+
+	using ignoredMockFetch = createFetchMock();
+	const errorSpy = vi.fn();
+
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		plugins: [loggerPlugin({ consoleObject: { error: errorSpy, log: vi.fn() }, enabled })],
+	});
+
+	mockFetchError({ message: "Server error" }, 500);
+
+	await client("/users/1");
+
+	expect(errorSpy).toHaveBeenCalledTimes(expectedLogs);
+});
+
+test("Logger Plugin - logs the duration when request logging is off", async () => {
+	using ignoredMockFetch = createFetchMock();
+	const logSpy = vi.fn();
+
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		plugins: [loggerPlugin({ consoleObject: { log: logSpy }, enabled: { onSuccess: true } })],
+	});
+
+	mockFetchSuccess(mockUser);
+
+	await client("/users/1");
+
+	expect(logSpy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\(\d+ms\)$/));
 });

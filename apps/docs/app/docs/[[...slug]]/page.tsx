@@ -32,7 +32,8 @@ async function Page({ params }: PageProps<"/docs/[[...slug]]">) {
 		return <DocsNotFound slug={slug ?? []} />;
 	}
 
-	const { body: MDX, lastModified, toc } = await page.data.load();
+	const { lastModified } = page.data;
+	const { body: MDX, toc } = await page.data.load();
 
 	const githubURL = `https://github.com/${repoOwner}/${repoName}/blob/main/apps/docs/content/docs/${page.path}`;
 	const markdownURL = `${page.url}.mdx`;

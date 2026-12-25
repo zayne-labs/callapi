@@ -6,11 +6,7 @@ import {
 	type HooksOrHooksArray,
 	type RequestContext,
 } from "./hooks";
-import {
-	composeMiddlewaresFromArray,
-	getMiddlewareRegistriesAndKeys,
-	type Middlewares,
-} from "./middlewares";
+import type { Middleware } from "./middlewares";
 import type {
 	CallApiContext,
 	ExtraOptionsWithContextTag,
@@ -54,8 +50,8 @@ export type PluginHooks<TCallApiContext extends CallApiContext = DefaultCallApiC
 		>
 	>;
 
-export type PluginMiddlewares<TCallApiContext extends CallApiContext = DefaultCallApiContext> =
-	Middlewares<
+export type PluginMiddlewares<TCallApiContext extends CallApiContext = DefaultCallApiContext> = Array<
+	Middleware<
 		OverrideCallApiContext<
 			TCallApiContext,
 			{
@@ -63,7 +59,8 @@ export type PluginMiddlewares<TCallApiContext extends CallApiContext = DefaultCa
 				ErrorData: GetDefaultDataTypeForPlugins<TCallApiContext["ErrorData"]>;
 			}
 		>
-	>;
+	>
+>;
 
 export interface CallApiPlugin<in out TCallApiContext extends CallApiContext = DefaultCallApiContext> {
 	/**
@@ -150,35 +147,49 @@ export type InferPluginArrayExtraOptions<
 	TPlugin extends CallApiPlugin = TPluginArray[number],
 > = UnionToIntersection<InferPluginExtraOptions<TPlugin>>;
 
-const getResolvedPlugins = (context: Pick<RequestContext, "baseConfig" | "options">) => {
-	const { baseConfig, options } = context;
+const getResolvedPlugins = (context: Pick<RequestContext, "baseConfig" | "config">) => {
+	const { baseConfig, config } = context;
+
+	const basePlugins = baseConfig.plugins ?? [];
 
 	const resolvedPlugins =
-		isFunction(options.plugins) ?
-			options.plugins({ basePlugins: baseConfig.plugins ?? [] })
-		:	(options.plugins ?? []);
+		isFunction(config.plugins) ? config.plugins({ basePlugins }) : (config.plugins ?? basePlugins);
 
 	return resolvedPlugins;
 };
 
-export const initializePluginsAndHooks = async (setupContext: PluginSetupContext) => {
-	const { baseConfig, config, currentRouteSchemaKey, mainInitURL, options, request } = setupContext;
+const getResolvedMainMiddlewares = (context: Pick<RequestContext, "baseConfig" | "config">) => {
+	const { baseConfig, config } = context;
 
-	const {
-		addMainHooks,
-		addMainMiddlewares,
-		addPluginHooks,
-		addPluginMiddlewares,
-		getResolvedHooks,
-		getResolvedMiddlewares,
-	} = setupHooksAndMiddlewares({ baseConfig, config, options });
+	const baseMiddlewares = baseConfig.middlewares ?? [];
+
+	const resolvedMiddlewares =
+		isFunction(config.middlewares) ?
+			config.middlewares({ baseMiddlewares })
+		:	(config.middlewares ?? baseMiddlewares);
+
+	return resolvedMiddlewares;
+};
+
+export const initializePluginsAndHooks = async (initContext: PluginSetupContext) => {
+	const { baseConfig, config, currentRouteSchemaKey, mainInitURL, request } = initContext;
+
+	const options = {
+		...initContext.options,
+		middlewares: getResolvedMainMiddlewares({ baseConfig, config }),
+	};
+
+	const setupContext = { ...initContext, options } satisfies PluginSetupContext;
+
+	const { addMainHooks, addPluginHooks, addPluginMiddlewares, getResolvedHooks, getResolvedMiddlewares } =
+		setupHooksAndMiddlewares({ baseConfig, config, options });
 
 	let resolvedCurrentRouteSchemaKey = currentRouteSchemaKey;
 	let resolvedInitURL = mainInitURL;
 	const resolvedOptions = options;
 	const resolvedRequest = request;
 
-	const resolvedPlugins = getResolvedPlugins({ baseConfig, options });
+	const resolvedPlugins = getResolvedPlugins({ baseConfig, config });
 
 	if (resolvedPlugins.length > 0) {
 		const executePluginSetupFn = async (pluginSetup: CallApiPlugin["setup"]) => {
@@ -225,8 +236,6 @@ export const initializePluginsAndHooks = async (setupContext: PluginSetupContext
 
 	addMainHooks();
 
-	addMainMiddlewares();
-
 	const resolvedHooks = getResolvedHooks();
 
 	const resolvedMiddlewares = getResolvedMiddlewares();
@@ -248,7 +257,7 @@ const setupHooksAndMiddlewares = (
 
 	const { hookRegistries, hookRegistryKeys } = getHookRegistriesAndKeys();
 
-	const { middlewareRegistries, middlewareRegistryKeys } = getMiddlewareRegistriesAndKeys();
+	const allPluginMiddlewares: PluginMiddlewares = [];
 
 	const addMainHooks = () => {
 		for (const hookName of hookRegistryKeys) {
@@ -273,25 +282,8 @@ const setupHooksAndMiddlewares = (
 		}
 	};
 
-	const addMainMiddlewares = () => {
-		for (const middlewareName of middlewareRegistryKeys) {
-			const baseMiddleware = baseConfig[middlewareName];
-			const instanceMiddleware = config[middlewareName];
-
-			baseMiddleware && middlewareRegistries[middlewareName].add(baseMiddleware);
-
-			instanceMiddleware && middlewareRegistries[middlewareName].add(instanceMiddleware);
-		}
-	};
-
 	const addPluginMiddlewares = (pluginMiddlewares: PluginMiddlewares) => {
-		for (const middlewareName of middlewareRegistryKeys) {
-			const pluginMiddleware = pluginMiddlewares[middlewareName];
-
-			if (!pluginMiddleware) continue;
-
-			middlewareRegistries[middlewareName].add(pluginMiddleware);
-		}
+		allPluginMiddlewares.push(...pluginMiddlewares);
 	};
 
 	const getResolvedHooks = () => {
@@ -322,29 +314,12 @@ const setupHooksAndMiddlewares = (
 		return resolvedHooks;
 	};
 
-	const getResolvedMiddlewares = () => {
-		const resolvedMiddlewares: Middlewares = {};
-
-		for (const middlewareName of middlewareRegistryKeys) {
-			const middlewareRegistry = middlewareRegistries[middlewareName];
-
-			if (middlewareRegistry.size === 0) continue;
-
-			const middlewareArray = [...middlewareRegistry];
-
-			if (middlewareArray.length === 0) continue;
-
-			const composedMiddleware = composeMiddlewaresFromArray(middlewareArray);
-
-			resolvedMiddlewares[middlewareName] = composedMiddleware;
-		}
-
-		return resolvedMiddlewares;
+	const getResolvedMiddlewares = (): Middleware[] => {
+		return [...(options.middlewares ?? []), ...allPluginMiddlewares];
 	};
 
 	return {
 		addMainHooks,
-		addMainMiddlewares,
 		addPluginHooks,
 		addPluginMiddlewares,
 		getResolvedHooks,

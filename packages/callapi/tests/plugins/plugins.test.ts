@@ -217,7 +217,7 @@ test("Plugin Initialization - gracefully handles errors in plugin setup", async 
 	expect(mockFetch).not.toHaveBeenCalled();
 });
 
-test("Plugin Middleware - multiple plugin middlewares execute in reverse order", async () => {
+test("Plugin Middleware - multiple plugin middlewares run in the order the plugins are listed", async () => {
 	using ignoredMockFetch = createFetchMock();
 	mockFetchSuccess(mockUser);
 	const executionOrder: string[] = [];
@@ -225,27 +225,27 @@ test("Plugin Middleware - multiple plugin middlewares execute in reverse order",
 	const plugin1: CallApiPlugin = {
 		id: "plugin-1",
 		name: "Plugin 1",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
+		middlewares: [
+			async (ctx) => {
 				executionOrder.push("plugin1-before");
-				const response = await ctx.fetchImpl(input, init);
+				const response = await ctx.next();
 				executionOrder.push("plugin1-after");
 				return response;
 			},
-		},
+		],
 	};
 
 	const plugin2: CallApiPlugin = {
 		id: "plugin-2",
 		name: "Plugin 2",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
+		middlewares: [
+			async (ctx) => {
 				executionOrder.push("plugin2-before");
-				const response = await ctx.fetchImpl(input, init);
+				const response = await ctx.next();
 				executionOrder.push("plugin2-after");
 				return response;
 			},
-		},
+		],
 	};
 
 	const client = createFetchClient({
@@ -255,7 +255,7 @@ test("Plugin Middleware - multiple plugin middlewares execute in reverse order",
 
 	await client("/users/1");
 
-	expect(executionOrder).toEqual(["plugin2-before", "plugin1-before", "plugin1-after", "plugin2-after"]);
+	expect(executionOrder).toEqual(["plugin1-before", "plugin2-before", "plugin2-after", "plugin1-after"]);
 });
 
 test("Plugin Middleware - plugin middleware can short-circuit a request", async () => {
@@ -264,9 +264,7 @@ test("Plugin Middleware - plugin middleware can short-circuit a request", async 
 	const shortCircuitPlugin: CallApiPlugin = {
 		id: "short-circuit-plugin",
 		name: "Short Circuit Plugin",
-		middlewares: {
-			fetchMiddleware: () => () => createMockResponse({ cached: true }),
-		},
+		middlewares: [() => createMockResponse({ cached: true })],
 	};
 
 	const client = createFetchClient({
@@ -288,11 +286,10 @@ test("Plugin Middleware - plugin middleware can modify request and response", as
 	const transformPlugin: CallApiPlugin = {
 		id: "transform-plugin",
 		name: "Transform Plugin",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
-				const response = await ctx.fetchImpl(input, {
-					...init,
-					headers: { ...objectifyHeaders(init?.headers), "X-Modified": "true" },
+		middlewares: [
+			async (ctx) => {
+				const response = await ctx.next({
+					init: { headers: { ...objectifyHeaders(ctx.init?.headers), "X-Modified": "true" } },
 				});
 				const data = (await response.json()) as Record<string, unknown>;
 
@@ -304,7 +301,7 @@ test("Plugin Middleware - plugin middleware can modify request and response", as
 					}
 				);
 			},
-		},
+		],
 	};
 
 	const client = createFetchClient({
@@ -329,28 +326,33 @@ test("Plugin Middleware - composes plugin middleware with base and instance midd
 	const plugin: CallApiPlugin = {
 		id: "plugin",
 		name: "Plugin",
-		middlewares: {
-			fetchMiddleware: (ctx) => async (input, init) => {
+		middlewares: [
+			async (ctx) => {
 				executionOrder.push("plugin");
-				return ctx.fetchImpl(input, init);
+				return ctx.next();
 			},
-		},
+		],
 	};
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
 		plugins: [plugin],
-		fetchMiddleware: (ctx) => async (input, init) => {
-			executionOrder.push("base");
-			return ctx.fetchImpl(input, init);
-		},
+		middlewares: [
+			async (ctx) => {
+				executionOrder.push("base");
+				return ctx.next();
+			},
+		],
 	});
 
 	await client("/users/1", {
-		fetchMiddleware: (ctx) => async (input, init) => {
-			executionOrder.push("instance");
-			return ctx.fetchImpl(input, init);
-		},
+		middlewares: ({ baseMiddlewares }) => [
+			async (ctx) => {
+				executionOrder.push("instance");
+				return ctx.next();
+			},
+			...baseMiddlewares,
+		],
 	});
 
 	expect(executionOrder).toEqual(["instance", "base", "plugin"]);

@@ -66,6 +66,8 @@ const toBlobOrString = (value: unknown): string | Blob => {
  * - **Blobs/Files**: Added directly to FormData
  * - **Arrays**: Each item is appended (allows multiple values for same key)
  * - **Objects**: JSON stringified before adding to FormData
+ * - **`undefined`**: Left out, as in `JSON.stringify`
+ * - **`null`**: Sent as the text `"null"`, so it stays visible in the request
  *
  * @example
  * ```ts
@@ -111,9 +113,14 @@ export const toFormData = <TSchema extends CallApiSchemaType<BodyType>>(
 	}
 
 	for (const [key, value] of Object.entries(result.value as Record<string, unknown>)) {
+		if (value === undefined) continue;
+
 		if (isArray(value)) {
 			// eslint-disable-next-line max-depth -- Allow for now
 			for (const innerValue of value) {
+				// eslint-disable-next-line max-depth -- Allow for now
+				if (innerValue === undefined) continue;
+
 				formData.append(key, toBlobOrString(innerValue));
 			}
 			continue;

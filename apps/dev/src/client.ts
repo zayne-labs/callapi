@@ -7,7 +7,7 @@ import {
 	type ResultModeType,
 	type SuccessContext,
 } from "@zayne-labs/callapi";
-import { loggerPlugin } from "@zayne-labs/callapi-plugins";
+import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
 import {
 	definePlugin,
 	defineSchema,

@@ -16,11 +16,19 @@ import { isHTTPErrorInstance, isValidationErrorInstance } from "./utils/external
 
 export type ResponseParser<TData> = (text: string) => Awaitable<TData>;
 
+const nullBodyStatuses = new Set([204, 205, 304]);
+
+const hasNoBody = (response: Response) => response.body === null || nullBodyStatuses.has(response.status);
+
 const getResponseType = <TData>(response: Response, responseParser: ResponseParser<TData>) => ({
 	arrayBuffer: () => response.arrayBuffer(),
 	blob: () => response.blob(),
 	formData: () => response.formData(),
 	json: async (): Promise<TData> => {
+		if (hasNoBody(response)) {
+			return null as never;
+		}
+
 		const text = await response.text();
 		return responseParser(text);
 	},
@@ -49,7 +57,7 @@ export type GetResponseType<
 	: TResponseType extends NonNullable<ResponseTypeType> ? TComputedResponseTypeMap[TResponseType]
 	: never;
 
-const textTypes = new Set(["image/svg", "application/xml", "application/xhtml", "application/html"]);
+const textTypes = new Set(["image/svg+xml", "application/xml", "application/xhtml+xml"]);
 const JSON_REGEX = /^application\/(?:[\w!#$%&*.^`~-]*\+)?json(?:;.+)?$/i;
 
 const detectResponseType = (response: Response): Extract<ResponseTypeType, "blob" | "json" | "text"> => {
