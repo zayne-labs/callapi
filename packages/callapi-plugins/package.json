@@ -11,6 +11,17 @@
 		"url": "git+https://github.com/zayne-labs/callapi.git",
 		"directory": "packages/callapi-plugins"
 	},
+	"keywords": [
+		"callapi",
+		"fetch",
+		"fetch-wrapper",
+		"plugins",
+		"auth",
+		"refresh-token",
+		"cache",
+		"logger",
+		"upload-progress"
+	],
 	"sideEffects": false,
 	"exports": {
 		"./*": "./dist/*/index.js"

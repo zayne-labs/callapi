@@ -19,7 +19,7 @@ import { EditOnGithub } from "@/components/common/EditOnGithub";
 import { getMDXComponents } from "@/components/common/MdxComponents";
 import { HoverCard } from "@/components/ui";
 import { repoName, repoOwner } from "@/lib/github";
-import { createMetadata, defaultDescription, getPageImage } from "@/lib/metadata";
+import { createMetadata, defaultDescription, defaultDocsTitle, getPageImage } from "@/lib/metadata";
 import { source } from "@/lib/source";
 
 export const revalidate = false;
@@ -127,13 +127,16 @@ export async function generateMetadata({ params }: PageProps<"/docs/[[...slug]]"
 		width: 1200,
 	};
 
+	const isIntroductionPage = page.slugs.length === 0;
+
 	return createMetadata({
+		alternates: { canonical: page.url },
 		description,
 		openGraph: {
 			images: [image],
-			url: `/docs/${page.slugs.join("/")}`,
+			url: page.url,
 		},
-		title: page.data.title,
+		title: isIntroductionPage ? { absolute: defaultDocsTitle } : page.data.title,
 		twitter: {
 			images: [image],
 		},

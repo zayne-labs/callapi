@@ -3,7 +3,7 @@ import { TreeContextProvider } from "fumadocs-ui/contexts/tree";
 import type { Metadata, Viewport } from "next";
 import { Geist, JetBrains_Mono } from "next/font/google";
 import { StructuredData } from "@/components/seo/structured-data";
-import { baseURL, createMetadata, defaultSiteName } from "@/lib/metadata";
+import { baseURL, createMetadata, defaultSiteName, defaultTitle } from "@/lib/metadata";
 import { source } from "@/lib/source";
 import { cnJoin } from "@/lib/utils/cn";
 import { Providers } from "./Providers";
@@ -48,7 +48,7 @@ export default RootLayout;
 export const metadata: Metadata = createMetadata({
 	metadataBase: new URL(baseURL),
 	title: {
-		default: defaultSiteName,
+		default: defaultTitle,
 		template: `%s | ${defaultSiteName}`,
 	},
 });

@@ -21,7 +21,17 @@
 		"request",
 		"cancel",
 		"retry",
-		"interceptor"
+		"interceptor",
+		"typescript",
+		"type-safe",
+		"fetch-wrapper",
+		"http-client",
+		"api-client",
+		"axios-alternative",
+		"standard-schema",
+		"validation",
+		"dedupe",
+		"middleware"
 	],
 	"sideEffects": false,
 	"exports": {

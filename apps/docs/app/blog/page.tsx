@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/utils/date";
 const description = "Releases, migration guides and news about CallApi.";
 
 export const metadata: Metadata = createMetadata({
+	alternates: { canonical: "/blog" },
 	description,
 	openGraph: { url: "/blog" },
 	title: "Blog",

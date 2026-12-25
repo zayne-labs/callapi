@@ -75,6 +75,8 @@ const defaultKeywords = [
 ];
 
 export const defaultSiteName = "CallApi";
+export const defaultTitle = "CallApi: Type-Safe Fetch Wrapper for TypeScript";
+export const defaultDocsTitle = "CallApi Docs: Type-Safe Fetch Wrapper for TypeScript";
 export const defaultDescription =
 	"A lightweight, type-safe Fetch API wrapper with dozens of convenience features.";
 
