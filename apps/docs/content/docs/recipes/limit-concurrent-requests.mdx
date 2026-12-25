@@ -13,7 +13,11 @@ const limit = pLimit(4);
 
 export const callMainApi = createFetchClient({
 	baseURL: "https://api.example.com",
-	middlewares: [({ next }) => limit(() => next())],
+	middlewares: [
+		(ctx) => {
+			return limit(() => ctx.next());
+		},
+	],
 });
 ```
 

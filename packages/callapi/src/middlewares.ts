@@ -58,12 +58,12 @@ export interface MiddlewareOptions<
 	 * @example
 	 * ```ts
 	 * middlewares: [
-	 *   async ({ next }) => {
+	 *   async (ctx) => {
 	 *     if (!navigator.onLine) {
 	 *       return Response.json({ message: "You are offline" }, { status: 503 });
 	 *     }
 	 *
-	 *     return next();
+	 *     return ctx.next();
 	 *   },
 	 * ]
 	 * ```

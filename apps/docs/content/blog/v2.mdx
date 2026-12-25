@@ -19,11 +19,11 @@ import { createFetchClient } from "@zayne-labs/callapi";
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
 	middlewares: [
-		async ({ input, next }) => {
+		async (ctx) => {
 			const startTime = Date.now();
-			const response = await next();
+			const response = await ctx.next();
 
-			console.log(`${input} took ${Date.now() - startTime}ms`);
+			console.log(`${ctx.input} took ${Date.now() - startTime}ms`);
 
 			return response;
 		},
@@ -100,8 +100,8 @@ const callApi = createFetchClient({
 ```ts
 const callApi = createFetchClient({
 	middlewares: [
-		async ({ next }) => {
-			const response = await next();
+		async (ctx) => {
+			const response = await ctx.next();
 
 			console.log(response.status);
 
@@ -114,14 +114,14 @@ const callApi = createFetchClient({
 </Tab>
 </Tabs>
 
-| v1                                            | v2                                    |
-| --------------------------------------------- | ------------------------------------- |
-| `fetchMiddleware: fn`                         | `middlewares: [fn]`                   |
-| Plugin `middlewares: { fetchMiddleware: fn }` | Plugin `middlewares: [fn]`            |
-| `(ctx) => async (input, init) => {}`          | `async ({ input, init, next }) => {}` |
-| `ctx.fetchImpl(input, init)`                  | `next()`                              |
-| `ctx.fetchImpl(input, { ...init, headers })`  | `next({ init: { headers } })`         |
-| `Middlewares["fetchMiddleware"]` type         | `Middleware` type                     |
+| v1                                            | v2                                |
+| --------------------------------------------- | --------------------------------- |
+| `fetchMiddleware: fn`                         | `middlewares: [fn]`               |
+| Plugin `middlewares: { fetchMiddleware: fn }` | Plugin `middlewares: [fn]`        |
+| `(ctx) => async (input, init) => {}`          | `async (ctx) => {}`               |
+| `ctx.fetchImpl(input, init)`                  | `ctx.next()`                      |
+| `ctx.fetchImpl(input, { ...init, headers })`  | `ctx.next({ init: { headers } })` |
+| `Middlewares["fetchMiddleware"]` type         | `Middleware` type                 |
 
 <Callout type="warning">
 	In v1, a request's middleware was added to the base one. In v2, an array on a request **replaces** the

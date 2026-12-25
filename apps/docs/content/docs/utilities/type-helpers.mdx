@@ -159,7 +159,11 @@ function createLoggingHooks<TData, TErrorData>() {
 ```ts twoslash title="middleware-types.ts"
 import type { Middleware } from "@zayne-labs/callapi";
 
-export const skipCache: Middleware = ({ next }) => next({ init: { cache: "no-store" } });
+export const skipCache: Middleware = (ctx) => {
+	return ctx.next({
+		init: { cache: "no-store" },
+	});
+};
 ```
 
 ## Schema Types

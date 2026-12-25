@@ -226,9 +226,9 @@ test("Plugin Middleware - multiple plugin middlewares run in the order the plugi
 		id: "plugin-1",
 		name: "Plugin 1",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("plugin1-before");
-				const response = await next();
+				const response = await ctx.next();
 				executionOrder.push("plugin1-after");
 				return response;
 			},
@@ -239,9 +239,9 @@ test("Plugin Middleware - multiple plugin middlewares run in the order the plugi
 		id: "plugin-2",
 		name: "Plugin 2",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("plugin2-before");
-				const response = await next();
+				const response = await ctx.next();
 				executionOrder.push("plugin2-after");
 				return response;
 			},
@@ -287,9 +287,9 @@ test("Plugin Middleware - plugin middleware can modify request and response", as
 		id: "transform-plugin",
 		name: "Transform Plugin",
 		middlewares: [
-			async ({ init, next }) => {
-				const response = await next({
-					init: { headers: { ...objectifyHeaders(init?.headers), "X-Modified": "true" } },
+			async (ctx) => {
+				const response = await ctx.next({
+					init: { headers: { ...objectifyHeaders(ctx.init?.headers), "X-Modified": "true" } },
 				});
 				const data = (await response.json()) as Record<string, unknown>;
 
@@ -327,9 +327,9 @@ test("Plugin Middleware - composes plugin middleware with base and instance midd
 		id: "plugin",
 		name: "Plugin",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("plugin");
-				return next();
+				return ctx.next();
 			},
 		],
 	};
@@ -338,18 +338,18 @@ test("Plugin Middleware - composes plugin middleware with base and instance midd
 		baseURL: "https://api.example.com",
 		plugins: [plugin],
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("base");
-				return next();
+				return ctx.next();
 			},
 		],
 	});
 
 	await client("/users/1", {
 		middlewares: ({ baseMiddlewares }) => [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("instance");
-				return next();
+				return ctx.next();
 			},
 			...baseMiddlewares,
 		],

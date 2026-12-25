@@ -15,8 +15,8 @@ const mockData = {
 
 const client = createFetchClient({
 	middlewares: [
-		({ input, next }) => {
-			const url = input.toString();
+		(ctx) => {
+			const url = ctx.input.toString();
 
 			// Return mock data without calling fetch
 			if (url in mockData) {
@@ -27,7 +27,7 @@ const client = createFetchClient({
 			}
 
 			// Fall through to real fetch for unmocked URLs
-			return next();
+			return ctx.next();
 		},
 	],
 });

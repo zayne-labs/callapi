@@ -47,8 +47,10 @@ export const checksumPlugin = definePluginWithContext<ChecksumContext>()({
 		const { checksum } = options;
 
 		return [
-			async ({ input, next }) => {
-				const response = await next();
+			async (ctx) => {
+				const { input } = ctx;
+
+				const response = await ctx.next();
 
 				if (!checksum || !response.ok || !response.body) {
 					return response;

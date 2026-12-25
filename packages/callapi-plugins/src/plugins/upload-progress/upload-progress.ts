@@ -112,17 +112,17 @@ export const uploadProgressPlugin = () => {
 
 		middlewares: [
 			/* eslint-enable perfectionist/sort-objects -- Keep plugin metadata first */
-			({ init, next, options }) => {
-				const { onRequestStream, onUploadProgress } = options;
+			(ctx) => {
+				const { onRequestStream, onUploadProgress } = ctx.options;
 
 				// == XHR can't send a streamed body
-				if (!onUploadProgress || onRequestStream || !canUseXHR(init)) {
-					return next();
+				if (!onUploadProgress || onRequestStream || !canUseXHR(ctx.init)) {
+					return ctx.next();
 				}
 
 				const fetchImpl = createXHRFetch(onUploadProgress);
 
-				return next({ fetch: fetchImpl });
+				return ctx.next({ fetch: fetchImpl });
 			},
 		],
 	});

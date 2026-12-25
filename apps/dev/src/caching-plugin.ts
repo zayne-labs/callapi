@@ -64,16 +64,18 @@ export const cachingPlugin = (cacheConfig: CacheConfig) => {
 			const { cacheLifetime = initCacheLifeTime, cachePolicy = initCachePolicy } = options;
 
 			return [
-				async ({ input, next }) => {
+				async (ctx) => {
+					const { input } = ctx;
+
 					if (cachePolicy === "no-cache") {
-						return next();
+						return ctx.next();
 					}
 
 					const cacheKey = input instanceof Request ? input.url : input.toString();
 					const cachedEntry = cache.get(cacheKey);
 
 					const fetchAndCache = async () => {
-						const response = await next();
+						const response = await ctx.next();
 
 						cache.set(cacheKey, { data: response.clone(), timestamp: Date.now() });
 

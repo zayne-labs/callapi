@@ -121,23 +121,23 @@ export const cachePlugin = (cacheOptions?: CachePluginOptions) => {
 		middlewares: [
 			/* eslint-enable perfectionist/sort-objects -- Keep plugin metadata first */
 			async (ctx) => {
-				const { init, input, next } = ctx;
+				const { init, input } = ctx;
 
 				const { getCacheKey, isCacheableMethod, maxAge, policy, shouldCache, staleMaxAge, store } =
 					getCacheMetaAndDerivatives(ctx, [input, init]);
 
 				if (policy === "no-store" || !isCacheableMethod) {
-					return next();
+					return ctx.next();
 				}
 
 				const cacheKey = await getCacheKey(input, init);
 
 				if (cacheKey === undefined) {
-					return next();
+					return ctx.next();
 				}
 
 				const fetchAndCache = async (nextOptions?: NextOptions) => {
-					const response = await next(nextOptions);
+					const response = await ctx.next(nextOptions);
 
 					if (isTextResponse(response) && shouldCache(response)) {
 						// == Not awaited, so a response that streams in slowly isn't held back

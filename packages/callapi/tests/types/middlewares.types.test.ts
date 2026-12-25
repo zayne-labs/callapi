@@ -5,10 +5,10 @@ import { createFetchMock, createMockResponse } from "../test-setup/fetch-mock";
 
 type TenantContext = GetCallApiContext<{ InferredExtraOptions: { tenant?: string } }>;
 
-const tenantMiddleware = defineMiddlewareWithContext<TenantContext>()(({ next, options }) => {
-	expectTypeOf(options.tenant).toEqualTypeOf<string | undefined>();
+const tenantMiddleware = defineMiddlewareWithContext<TenantContext>()((ctx) => {
+	expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
 
-	return next({ init: { headers: { "X-Tenant": options.tenant ?? "none" } } });
+	return ctx.next({ init: { headers: { "X-Tenant": ctx.options.tenant ?? "none" } } });
 });
 
 const tracePlugin = definePlugin({
@@ -41,10 +41,10 @@ test("Middleware types - inline middleware sees plugin options", () => {
 	createFetchClient({
 		middlewares: [
 			tenantMiddleware,
-			({ next, options }) => {
-				expectTypeOf(options.trace).toEqualTypeOf<number | undefined>();
+			(ctx) => {
+				expectTypeOf(ctx.options.trace).toEqualTypeOf<number | undefined>();
 
-				return next();
+				return ctx.next();
 			},
 		],
 		plugins: [tracePlugin],
@@ -57,7 +57,7 @@ test("Middleware types - a single request can add options with its own middlewar
 
 	const regionMiddleware = defineMiddlewareWithContext<
 		GetCallApiContext<{ InferredExtraOptions: { region?: "eu" | "us" } }>
-	>()(({ next }) => next());
+	>()((ctx) => ctx.next());
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
@@ -73,11 +73,11 @@ test("Middleware types - a single request can add options with its own middlewar
 
 	await client("/a", {
 		middlewares: [
-			({ next, options }) => {
-				expectTypeOf(options.tenant).toEqualTypeOf<string | undefined>();
-				expectTypeOf(options.trace).toEqualTypeOf<number | undefined>();
+			(ctx) => {
+				expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
+				expectTypeOf(ctx.options.trace).toEqualTypeOf<number | undefined>();
 
-				return next();
+				return ctx.next();
 			},
 		],
 	});
@@ -90,11 +90,11 @@ test("Middleware types - a single request can add options with its own middlewar
 
 	await client("/a", {
 		middlewares: ({ baseMiddlewares }) => [
-			({ next, options }) => {
-				expectTypeOf(options.tenant).toEqualTypeOf<string | undefined>();
-				expectTypeOf(options.trace).toEqualTypeOf<number | undefined>();
+			(ctx) => {
+				expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
+				expectTypeOf(ctx.options.trace).toEqualTypeOf<number | undefined>();
 
-				return next();
+				return ctx.next();
 			},
 			...baseMiddlewares,
 		],

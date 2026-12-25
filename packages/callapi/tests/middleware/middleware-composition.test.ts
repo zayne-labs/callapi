@@ -13,16 +13,16 @@ test("middleware composes in correct order: per-request → base → plugin → 
 	const executionOrder: string[] = [];
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const baseMiddleware: FetchMiddleware = async ({ next }) => {
+	const baseMiddleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("base-before");
-		const response = await next();
+		const response = await ctx.next();
 		executionOrder.push("base-after");
 		return response;
 	};
 
-	const pluginMiddleware: FetchMiddleware = async ({ next }) => {
+	const pluginMiddleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("plugin-before");
-		const response = await next();
+		const response = await ctx.next();
 		executionOrder.push("plugin-after");
 		return response;
 	};
@@ -33,9 +33,9 @@ test("middleware composes in correct order: per-request → base → plugin → 
 		middlewares: [pluginMiddleware],
 	};
 
-	const perRequestMiddleware: FetchMiddleware = async ({ next }) => {
+	const perRequestMiddleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("per-request-before");
-		const response = await next();
+		const response = await ctx.next();
 		executionOrder.push("per-request-after");
 		return response;
 	};
@@ -76,9 +76,9 @@ test("multiple plugin middlewares run in the order the plugins are listed", asyn
 		id: "plugin-1",
 		name: "Plugin 1",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("plugin1-before");
-				const response = await next();
+				const response = await ctx.next();
 				executionOrder.push("plugin1-after");
 				return response;
 			},
@@ -89,9 +89,9 @@ test("multiple plugin middlewares run in the order the plugins are listed", asyn
 		id: "plugin-2",
 		name: "Plugin 2",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("plugin2-before");
-				const response = await next();
+				const response = await ctx.next();
 				executionOrder.push("plugin2-after");
 				return response;
 			},
@@ -102,9 +102,9 @@ test("multiple plugin middlewares run in the order the plugins are listed", asyn
 		id: "plugin-3",
 		name: "Plugin 3",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				executionOrder.push("plugin3-before");
-				const response = await next();
+				const response = await ctx.next();
 				executionOrder.push("plugin3-after");
 				return response;
 			},
@@ -133,9 +133,9 @@ test("works with only base middleware", async () => {
 	const executionOrder: string[] = [];
 	mockFetchSuccess(mockUser);
 
-	const middleware: FetchMiddleware = async ({ next }) => {
+	const middleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("base");
-		return next();
+		return ctx.next();
 	};
 
 	const client = createFetchClient({
@@ -153,9 +153,9 @@ test("works with only per-request middleware", async () => {
 	const executionOrder: string[] = [];
 	mockFetchSuccess(mockUser);
 
-	const middleware: FetchMiddleware = async ({ next }) => {
+	const middleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("per-request");
-		return next();
+		return ctx.next();
 	};
 
 	const client = createFetchClient({
@@ -174,9 +174,9 @@ test("works with only plugin middleware", async () => {
 	const executionOrder: string[] = [];
 	mockFetchSuccess(mockUser);
 
-	const middleware: FetchMiddleware = async ({ next }) => {
+	const middleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("plugin");
-		return next();
+		return ctx.next();
 	};
 
 	const plugin: CallApiPlugin = {
@@ -204,7 +204,9 @@ test("plugin maintains state via closure for caching", async () => {
 		id: "caching-plugin",
 		name: "Caching Plugin",
 		middlewares: [
-			async ({ input, next }) => {
+			async (ctx) => {
+				const { input } = ctx;
+
 				const cacheKey = input instanceof Request ? input.url : input.toString();
 
 				const cached = cache.get(cacheKey);
@@ -213,7 +215,7 @@ test("plugin maintains state via closure for caching", async () => {
 					return cached.clone();
 				}
 
-				const response = await next();
+				const response = await ctx.next();
 				cache.set(cacheKey, response.clone());
 				return response;
 			},
@@ -246,9 +248,9 @@ test("plugin tracks request count via closure", async () => {
 		id: "counting-plugin",
 		name: "Counting Plugin",
 		middlewares: [
-			async ({ next }) => {
+			async (ctx) => {
 				requestCount++;
-				return next();
+				return ctx.next();
 			},
 		],
 	};

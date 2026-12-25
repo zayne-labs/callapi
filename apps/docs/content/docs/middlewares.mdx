@@ -24,15 +24,15 @@ import { createFetchClient } from "@zayne-labs/callapi";
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
 	middlewares: [
-		async ({ input, next }) => {
+		async (ctx) => {
 			// Before the request
 			const startTime = Date.now();
 
 			// Send the request and wait for the response
-			const response = await next();
+			const response = await ctx.next();
 
 			// After the response
-			console.log(`${input} took ${Date.now() - startTime}ms`);
+			console.log(`${ctx.input} took ${Date.now() - startTime}ms`);
 
 			return response;
 		},
@@ -55,7 +55,13 @@ Pass your changes to `next()`. Anything you leave out stays the same:
 import { callApi } from "@zayne-labs/callapi";
 
 await callApi("/users", {
-	middlewares: [({ next }) => next({ init: { cache: "no-store" } })],
+	middlewares: [
+		(ctx) => {
+			return ctx.next({
+				init: { cache: "no-store" },
+			});
+		},
+	],
 });
 ```
 
@@ -74,12 +80,12 @@ import { callApi } from "@zayne-labs/callapi";
 
 await callApi("/users", {
 	middlewares: [
-		({ init, next }) => {
-			const headers = new Headers(init?.headers);
+		(ctx) => {
+			const headers = new Headers(ctx.init?.headers);
 
 			headers.set("X-Request-Id", crypto.randomUUID());
 
-			return next({ init: { headers } });
+			return ctx.next({ init: { headers } });
 		},
 	],
 });
@@ -94,8 +100,8 @@ import { callApi } from "@zayne-labs/callapi";
 
 const { data } = await callApi("/users/search", {
 	middlewares: [
-		async ({ next }) => {
-			const response = await next();
+		async (ctx) => {
+			const response = await ctx.next();
 
 			if (response.status === 404) {
 				return Response.json([]);
@@ -116,12 +122,12 @@ import { callApi } from "@zayne-labs/callapi";
 
 await callApi("/users", {
 	middlewares: [
-		({ next }) => {
+		(ctx) => {
 			if (!navigator.onLine) {
 				return Response.json({ message: "You are offline" }, { status: 503 });
 			}
 
-			return next();
+			return ctx.next();
 		},
 	],
 });
@@ -136,12 +142,12 @@ import { callApi } from "@zayne-labs/callapi";
 
 const { data } = await callApi<string[]>("https://api.example.com/notifications", {
 	middlewares: [
-		async ({ init, next }) => {
+		async (ctx) => {
 			try {
-				return await next();
+				return await ctx.next();
 			} catch (error) {
 				// Canceled or timed out
-				if (init?.signal?.aborted) {
+				if (ctx.init?.signal?.aborted) {
 					throw error;
 				}
 
@@ -164,16 +170,16 @@ import { createFetchClient } from "@zayne-labs/callapi";
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
 	middlewares: [
-		async ({ next }) => {
+		async (ctx) => {
 			console.log("first: before");
-			const response = await next();
+			const response = await ctx.next();
 			console.log("first: after");
 
 			return response;
 		},
-		async ({ next }) => {
+		async (ctx) => {
 			console.log("second: before");
-			const response = await next();
+			const response = await ctx.next();
 			console.log("second: after");
 
 			return response;
@@ -213,13 +219,17 @@ An array **replaces** the base middlewares. To keep them, pass a function, which
 import { createFetchClient } from "@zayne-labs/callapi";
 import { defineMiddleware } from "@zayne-labs/callapi/utils";
 
-const logRequest = defineMiddleware(({ input, next }) => {
-	console.log("Request:", input);
+const logRequest = defineMiddleware((ctx) => {
+	console.log("Request:", ctx.input);
 
-	return next();
+	return ctx.next();
 });
 
-const skipCache = defineMiddleware(({ next }) => next({ init: { cache: "no-store" } }));
+const skipCache = defineMiddleware((ctx) => {
+	return ctx.next({
+		init: { cache: "no-store" },
+	});
+});
 
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
@@ -253,11 +263,11 @@ type TimingContext = GetCallApiContext<{
 	InferredExtraOptions: { onTiming?: (duration: number) => void };
 }>;
 
-const timingMiddleware = defineMiddlewareWithContext<TimingContext>()(async ({ next, options }) => {
+const timingMiddleware = defineMiddlewareWithContext<TimingContext>()(async (ctx) => {
 	const startTime = performance.now();
-	const response = await next();
+	const response = await ctx.next();
 
-	options.onTiming?.(performance.now() - startTime);
+	ctx.options.onTiming?.(performance.now() - startTime);
 
 	return response;
 });

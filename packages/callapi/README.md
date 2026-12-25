@@ -177,10 +177,10 @@ const metricsPlugin = definePluginWithContext<MetricsContext>()({
 	},
 
 	middlewares: [
-		async ({ input, next }) => {
-			console.info("→", input);
+		async (ctx) => {
+			console.info("→", ctx.input);
 
-			const response = await next();
+			const response = await ctx.next();
 
 			console.info("←", response.status);
 			return response;

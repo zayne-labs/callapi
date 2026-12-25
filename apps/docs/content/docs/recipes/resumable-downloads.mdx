@@ -25,8 +25,10 @@ export const resumableDownloadsPlugin = definePluginWithContext<ResumableContext
 		const { maxResumes = 3 } = options;
 
 		return [
-			async ({ init, input, next }) => {
-				const response = await next();
+			async (ctx) => {
+				const { init, input } = ctx;
+
+				const response = await ctx.next();
 
 				const etag = response.headers.get("etag");
 				const supportsRanges = response.headers.get("accept-ranges") === "bytes";
@@ -54,7 +56,7 @@ export const resumableDownloadsPlugin = definePluginWithContext<ResumableContext
 					// If the file changed since the first response, the server sends 200 with the whole new file instead of 206
 					headers.set("If-Range", etag);
 
-					const nextResponse = await next({ init: { headers } });
+					const nextResponse = await ctx.next({ init: { headers } });
 
 					return nextResponse.status === 206 ? nextResponse.body : null;
 				};

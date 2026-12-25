@@ -75,9 +75,9 @@ test("short-circuit stops middleware chain execution", async () => {
 		return createMockResponse({ shortCircuited: true });
 	};
 
-	const baseMiddleware: FetchMiddleware = async ({ next }) => {
+	const baseMiddleware: FetchMiddleware = async (ctx) => {
 		executionOrder.push("base");
-		return next();
+		return ctx.next();
 	};
 
 	const client = createFetchClient({
@@ -98,7 +98,9 @@ test("conditional short-circuiting based on request URL", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const cacheMiddleware: FetchMiddleware = async ({ input, next }) => {
+	const cacheMiddleware: FetchMiddleware = async (ctx) => {
+		const { input } = ctx;
+
 		const url = input instanceof Request ? input.url : input.toString();
 
 		// Short-circuit for cached endpoints
@@ -107,7 +109,7 @@ test("conditional short-circuiting based on request URL", async () => {
 		}
 
 		// Pass through for non-cached endpoints
-		return next();
+		return ctx.next();
 	};
 
 	const client = createFetchClient({
@@ -132,14 +134,14 @@ test("middleware can short-circuit based on request method", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const methodMiddleware: FetchMiddleware = async ({ init, next }) => {
+	const methodMiddleware: FetchMiddleware = async (ctx) => {
 		// Short-circuit GET requests with cached response
-		if (init?.method === "GET") {
+		if (ctx.init?.method === "GET") {
 			return createMockResponse({ cached: true, method: "GET" });
 		}
 
 		// Pass through other methods
-		return next();
+		return ctx.next();
 	};
 
 	const client = createFetchClient({
@@ -164,15 +166,15 @@ test("middleware can short-circuit based on headers", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const headerMiddleware: FetchMiddleware = async ({ init, next }) => {
-		const headers = new Headers(init?.headers);
+	const headerMiddleware: FetchMiddleware = async (ctx) => {
+		const headers = new Headers(ctx.init?.headers);
 
 		// Short-circuit if offline mode header is present
 		if (headers.get("X-Offline-Mode") === "true") {
 			return createMockResponse({ offline: true });
 		}
 
-		return next();
+		return ctx.next();
 	};
 
 	const client = createFetchClient({

@@ -10,7 +10,7 @@ import { createFetchClient } from "@zayne-labs/callapi";
 
 const client = createFetchClient({
 	middlewares: [
-		({ next }) => {
+		(ctx) => {
 			if (!navigator.onLine) {
 				return Response.json(
 					{ error: "No internet connection" },
@@ -21,7 +21,7 @@ const client = createFetchClient({
 				);
 			}
 
-			return next();
+			return ctx.next();
 		},
 	],
 });

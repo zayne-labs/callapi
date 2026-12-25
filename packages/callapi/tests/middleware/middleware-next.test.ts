@@ -25,17 +25,17 @@ test("next({ fetch }) swaps fetch without skipping inner middleware", async () =
 			return createMockResponse(mockUser);
 		},
 		middlewares: [
-			({ next }) => {
+			(ctx) => {
 				order.push("base");
-				return next();
+				return ctx.next();
 			},
 		],
 	});
 
 	await client("/users/1", {
 		middlewares: ({ baseMiddlewares }) => [
-			({ next }) =>
-				next({
+			(ctx) =>
+				ctx.next({
 					fetch: () => {
 						order.push("override");
 						return createMockResponse(mockUser);
@@ -54,7 +54,7 @@ test("next({ init }) merges over the current init", async () => {
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		middlewares: [({ next }) => next({ init: { headers: { "X-Test": "1" } } })],
+		middlewares: [(ctx) => ctx.next({ init: { headers: { "X-Test": "1" } } })],
 	});
 
 	await client("/users", { body: { name: "John" }, method: "POST" });
@@ -67,9 +67,9 @@ test("next({ init }) merges over the current init", async () => {
 
 const baseURL = "https://api.example.com";
 const track = (order: string[], name: string) =>
-	defineMiddleware(({ next }) => {
+	defineMiddleware((ctx) => {
 		order.push(name);
-		return next();
+		return ctx.next();
 	});
 
 test("arrays run top to bottom at every level", async () => {
@@ -127,9 +127,9 @@ test("next can be called twice", async () => {
 	const client = createFetchClient({
 		baseURL,
 		middlewares: [
-			async ({ next }) => {
-				await next();
-				return next({ init: { method: "PUT" } });
+			async (ctx) => {
+				await ctx.next();
+				return ctx.next({ init: { method: "PUT" } });
 			},
 		],
 	});
@@ -140,7 +140,7 @@ test("next can be called twice", async () => {
 
 test("outermost fetch wins", async () => {
 	const swap = (name: string) =>
-		defineMiddleware(({ next }) => next({ fetch: () => createMockResponse({ name }) }));
+		defineMiddleware((ctx) => ctx.next({ fetch: () => createMockResponse({ name }) }));
 	const client = createFetchClient({ baseURL, middlewares: [swap("base")] });
 	const { data } = await client("/x", { middlewares: [swap("request")] });
 	expect(data).toEqual({ name: "request" });
@@ -154,7 +154,7 @@ test("next({ init }) keeps the request with onRequestStream", async () => {
 			received = new Request(input, init);
 			return createMockResponse({});
 		},
-		middlewares: [({ next }) => next({ init: { headers: { "X-Test": "1" } } })],
+		middlewares: [(ctx) => ctx.next({ init: { headers: { "X-Test": "1" } } })],
 	});
 	const events = vi.fn();
 	const { error } = await client("/x", { body: "hello", method: "POST", onRequestStream: events });
@@ -174,9 +174,9 @@ test("next() can be called twice with onRequestStream", async () => {
 			return createMockResponse({});
 		},
 		middlewares: [
-			async ({ next }) => {
-				await next();
-				return next();
+			async (ctx) => {
+				await ctx.next();
+				return ctx.next();
 			},
 		],
 	});
@@ -196,10 +196,10 @@ test("middlewares and fetch get the same init with onRequestStream", async () =>
 			return createMockResponse({});
 		},
 		middlewares: [
-			({ next }) => next({ init: { next: { revalidate: 60 } } as RequestInit }),
-			({ init, next }) => {
-				inits.push(init);
-				return next();
+			(ctx) => ctx.next({ init: { next: { revalidate: 60 } } as RequestInit }),
+			(ctx) => {
+				inits.push(ctx.init);
+				return ctx.next();
 			},
 		],
 	});
@@ -217,7 +217,7 @@ test("onRequestStream tracks a body replaced by a middleware", async () => {
 			received = await new Request(input, init).text();
 			return createMockResponse({});
 		},
-		middlewares: [({ next }) => next({ init: { body: "a longer body" } })],
+		middlewares: [(ctx) => ctx.next({ init: { body: "a longer body" } })],
 	});
 	const events = vi.fn<(context: RequestStreamContext) => void>();
 	await client("/x", { body: "hello", method: "POST", onRequestStream: events });
@@ -246,7 +246,7 @@ test("onRequestStream keeps FormData readable by the server", async () => {
 test("runs once per attempt with retries and refetch", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockImplementation(() => Promise.resolve(createMockErrorResponse({}, { status: 500 })));
-	const middleware = vi.fn<Middleware>(({ next }) => next());
+	const middleware = vi.fn<Middleware>((ctx) => ctx.next());
 	const client = createFetchClient({ baseURL, middlewares: [middleware] });
 	await client("/x", { retryAttempts: 2, retryDelay: 1, retryStatusCodes: [500] });
 	expect(mockFetch).toHaveBeenCalledTimes(3);
@@ -278,9 +278,9 @@ test("types", () => {
 		id: "x",
 		name: "x",
 		middlewares: ({ options }) => [
-			({ next }) => {
+			(ctx) => {
 				expectTypeOf(options.timeout).toEqualTypeOf<number | undefined>();
-				return next();
+				return ctx.next();
 			},
 		],
 	});
@@ -290,8 +290,8 @@ test("plugin setup gets the resolved middlewares when a request passes a functio
 	using mockFetch = createFetchMock();
 	mockFetch.mockResolvedValue(createMockResponse(mockUser));
 
-	const baseMiddleware: Middleware = ({ next }) => next();
-	const requestMiddleware: Middleware = ({ next }) => next();
+	const baseMiddleware: Middleware = (ctx) => ctx.next();
+	const requestMiddleware: Middleware = (ctx) => ctx.next();
 	const setup = vi.fn<NonNullable<CallApiPlugin["setup"]>>();
 
 	const client = createFetchClient({
@@ -311,7 +311,7 @@ test("undefined keeps the base plugins and middlewares, and an empty array drops
 	using mockFetch = createFetchMock();
 	mockFetch.mockImplementation(() => Promise.resolve(createMockResponse(mockUser)));
 
-	const baseMiddleware = vi.fn<Middleware>(({ next }) => next());
+	const baseMiddleware = vi.fn<Middleware>((ctx) => ctx.next());
 	const setup = vi.fn<NonNullable<CallApiPlugin["setup"]>>();
 
 	const client = createFetchClient({
