@@ -1,5 +1,18 @@
 # @zayne-labs/callapi-plugins
 
+## 8.1.0
+
+### Minor Changes
+
+- 261ca73: ✨ Cache plugin: added `staleIfError`, which serves the last cached response when the server is down or the user is offline
+
+   ✨ Cache plugin: added `getCacheInfo(response)`, which tells you whether a response came from the cache and when it was saved
+
+### Patch Changes
+
+- Updated dependencies [261ca73]
+   - @zayne-labs/callapi@2.1.0
+
 ## 8.0.1
 
 ### Patch Changes
