@@ -257,7 +257,7 @@ const setupHooksAndMiddlewares = (
 
 	const { hookRegistries, hookRegistryKeys } = getHookRegistriesAndKeys();
 
-	const pluginMiddlewareGroups: PluginMiddlewares[] = [];
+	const allPluginMiddlewares: PluginMiddlewares = [];
 
 	const addMainHooks = () => {
 		for (const hookName of hookRegistryKeys) {
@@ -283,8 +283,7 @@ const setupHooksAndMiddlewares = (
 	};
 
 	const addPluginMiddlewares = (pluginMiddlewares: PluginMiddlewares) => {
-		// == Later plugins wrap earlier ones
-		pluginMiddlewareGroups.unshift(pluginMiddlewares);
+		allPluginMiddlewares.push(...pluginMiddlewares);
 	};
 
 	const getResolvedHooks = () => {
@@ -316,7 +315,7 @@ const setupHooksAndMiddlewares = (
 	};
 
 	const getResolvedMiddlewares = (): Middleware[] => {
-		return [...(options.middlewares ?? []), ...pluginMiddlewareGroups.flat()];
+		return [...(options.middlewares ?? []), ...allPluginMiddlewares];
 	};
 
 	return {

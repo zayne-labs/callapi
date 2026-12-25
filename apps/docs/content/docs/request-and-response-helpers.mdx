@@ -1,17 +1,21 @@
 ---
 title: Request & Response Helpers
-description: Content type handling, response conversion, and request body processing
+description: How CallApi sends your data and reads the response
 ---
 
-CallApi automatically handles content types and response parsing with utilities for common data formats.
+CallApi picks the right `Content-Type` for what you send, and reads the response based on the one it gets back.
 
-## Automatic Content-Type Detection and Assignment
+## Sending Data
 
-Request bodies are automatically assigned the correct `Content-Type` header:
+CallApi sets the `Content-Type` header from the `body` you pass:
 
-- **Objects** → `application/json`
-- **Query strings** → `application/x-www-form-urlencoded`
-- **FormData** → `multipart/form-data` (browser handled)
+| `body`       | `Content-Type`                                     |
+| ------------ | -------------------------------------------------- |
+| Plain object | `application/json`, and the object is sent as JSON |
+| Query string | `application/x-www-form-urlencoded`                |
+| `FormData`   | `multipart/form-data`, set by the browser          |
+
+A `Content-Type` that you set yourself always wins.
 
 ```ts title="content-types.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -36,14 +40,16 @@ await callApi("/api/custom", {
 });
 ```
 
-## Smart Response Parsing
+## Reading the Response
 
-Responses are automatically parsed based on their `Content-Type` header:
+CallApi reads the response based on its `Content-Type` header:
 
-- **JSON types** (`application/json`, `application/vnd.api+json`) → Parsed as JSON
-- **Text types** (`text/*`, `application/xml`) → Parsed as text
-- **Everything else** → Parsed as blob
-- **No body** (such as `204 No Content`) → `data` is `null`, unless you set a `responseType` other than `"json"`
+| Response                               | `data` is                                                   |
+| -------------------------------------- | ----------------------------------------------------------- |
+| JSON, such as `application/json`       | The parsed value                                            |
+| Text, such as `text/html`, XML or SVG  | A string                                                    |
+| Anything else, such as images and PDFs | A `Blob`                                                    |
+| No body, such as `204 No Content`      | `null`, unless you set a `responseType` other than `"json"` |
 
 ```ts title="response-parsing.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -54,19 +60,9 @@ const { data: html } = await callApi("/page.html"); // Text
 const { data: image } = await callApi("/avatar.png"); // Blob
 ```
 
-### Manual Response Type Override
+### Choosing the type yourself
 
-You can still manually specify the response type if needed:
-
-Available response types include:
-
-- All [response types](https://developer.mozilla.org/en-US/docs/Web/API/Response#instance_methods) from the Fetch API:
-   - `json()` (default fallback)
-   - `text()`
-   - `blob()`
-   - `arrayBuffer()`
-   - `formData()`
-- `stream` - Returns the direct [`ReadableStream`](https://developer.mozilla.org/en-US/docs/Web/API/Response/body)
+Set `responseType` when the header is missing or wrong, or when you want the data in another form. It can be `"json"`, `"text"`, `"blob"`, `"arrayBuffer"`, `"formData"` or `"stream"`:
 
 ```ts title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -88,9 +84,9 @@ const { data: stream } = await callApi("/large-file", {
 });
 ```
 
-### Custom Response Parser
+### Parsing it yourself
 
-Use a custom parser function:
+`responseParser` replaces the default JSON parsing. It gets the response as text:
 
 ```ts title="custom-parser.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -102,58 +98,30 @@ const { data } = await callApi("/api/data", {
 
 ## Result Modes
 
-The `resultMode` option dictates how CallApi processes and returns the final result:
+`resultMode` decides what a call gives you back:
 
-- **"all"** (default): Returns `{ data, error, response }`. Standard lifecycle.
-- **"onlyData"**: Returns only the data from the response.
-- **"onlyResponse"**: Returns only the `Response` object.
-- **"fetchApi"**: Also returns only the `Response` object, but also skips parsing of the response body internally and data/errorData schema validation.
-- **"withoutResponse"**: Returns `{ data, error }`. Standard lifecycle, but omits the `response` property.
-
-### The `fetchApi` Mode
-
-The `fetchApi` mode is designed for scenarios where you want most of the library's benefits (URL resolution, plugins, hooks) but don't want the response body parsed internally, just like the Fetch API.
-
-When set to `fetchApi`:
-
-1. **No Parsing**: The library will not attempt to read or parse the response body.
-2. **No Validation**: Both data error-data validation are skipped.
+| Mode                | On success                  | On failure                                    |
+| ------------------- | --------------------------- | --------------------------------------------- |
+| `"all"` (default)   | `{ data, error, response }` | `{ data, error, response }`                   |
+| `"withoutResponse"` | `{ data, error }`           | `{ data, error }`                             |
+| `"onlyData"`        | The data                    | `null`                                        |
+| `"onlyResponse"`    | The `Response`              | The `Response`, or `null` if there wasn't one |
+| `"fetchApi"`        | The `Response`, unread      | The `Response`, or `null` if there wasn't one |
 
 <Callout type="warn">
-	By default, simplified modes (`"onlyData"`, `"onlyResponse"`, `"fetchApi"`) do not throw errors.
-	Success/failure should be handled via hooks or by checking the return value (e.g., `if (data)` or `if
-	(response?.ok)`).
-
-    To force an exception, set `throwOnError: true`.
-
+	The last three modes don't tell you what went wrong. Handle errors in [hooks](/docs/hooks#onerror), or
+	set `throwOnError: true` to have them thrown.
 </Callout>
 
-## Request Body Utilities
+### The `fetchApi` mode
 
-### Object Bodies
+Use `"fetchApi"` when you want to read the response yourself, as with `fetch`, but still want CallApi's URLs, plugins and hooks. CallApi doesn't read the body, so `data` and `errorData` schemas aren't checked either.
 
-Objects are automatically JSON stringified:
+## More Body Formats
 
-```ts title="object-bodies.ts"
-import { callApi } from "@zayne-labs/callapi";
+### Custom serializer
 
-// CallApi handles this automatically
-await callApi("/api/user", {
-	method: "POST",
-	body: { name: "John", age: 30 },
-});
-
-// Equivalent to manual fetch:
-// fetch("/api/user", {
-//   method: "POST",
-//   headers: { "Content-Type": "application/json" },
-//   body: JSON.stringify({ name: "John", age: 30 }),
-// });
-```
-
-### Custom Body Serializer
-
-Override the default object-to-string serialization:
+`bodySerializer` replaces `JSON.stringify` for plain objects:
 
 ```ts title="custom-serializer.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -165,9 +133,9 @@ await callApi("/api/data", {
 });
 ```
 
-### Custom Body Transformer
+### Custom transformer
 
-Transform the request body into another Fetch-compatible body type:
+Use `bodyTransformer` to turn the body into something other than a string:
 
 ```ts title="custom-transformer.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -187,9 +155,9 @@ await callApi("/api/upload", {
 });
 ```
 
-### Query String Bodies
+### Query strings
 
-Convert objects to URL-encoded strings:
+Use `toQueryString` to send an object as a URL-encoded form:
 
 ```ts title="query-string-bodies.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -203,9 +171,9 @@ await callApi("/api/search", {
 // Content-Type: application/x-www-form-urlencoded
 ```
 
-### FormData Bodies
+### FormData
 
-Convert objects to FormData with intelligent type handling:
+Use `toFormData` to send an object that contains files:
 
 ```ts title="formdata-bodies.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -222,11 +190,11 @@ await callApi("/api/upload", {
 });
 ```
 
-**How toFormData handles different types:**
+What each value becomes:
 
-- **Files/Blobs** → Added directly
-- **Arrays** → Multiple entries with same key
-- **Objects** → JSON stringified
+- **Files and blobs** → Added directly
+- **Arrays** → One entry per item, with the same key
+- **Objects** → Sent as JSON
 - **`undefined`** → Left out
 - **`null`** → Sent as the text `"null"`
-- **Primitives** → Added as-is
+- **Anything else** → Sent as text

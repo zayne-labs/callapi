@@ -217,7 +217,7 @@ test("Plugin Initialization - gracefully handles errors in plugin setup", async 
 	expect(mockFetch).not.toHaveBeenCalled();
 });
 
-test("Plugin Middleware - multiple plugin middlewares execute in reverse order", async () => {
+test("Plugin Middleware - multiple plugin middlewares run in the order the plugins are listed", async () => {
 	using ignoredMockFetch = createFetchMock();
 	mockFetchSuccess(mockUser);
 	const executionOrder: string[] = [];
@@ -255,7 +255,7 @@ test("Plugin Middleware - multiple plugin middlewares execute in reverse order",
 
 	await client("/users/1");
 
-	expect(executionOrder).toEqual(["plugin2-before", "plugin1-before", "plugin1-after", "plugin2-after"]);
+	expect(executionOrder).toEqual(["plugin1-before", "plugin2-before", "plugin2-after", "plugin1-after"]);
 });
 
 test("Plugin Middleware - plugin middleware can short-circuit a request", async () => {

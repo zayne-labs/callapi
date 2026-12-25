@@ -1,19 +1,22 @@
 ---
 title: Middlewares
-description: Wrap the fetch call to cache, log, change or skip requests
+description: Run code around every request, to change it, change its response, or skip it
 ---
 
-A middleware is a function that wraps the fetch call. It can change the request, change the response, or answer without calling fetch at all.
+A middleware is a function that runs around a request. It gets to act before the request is sent, and again once the response is back.
 
-<Callout type="info">
-	**Middleware vs Hooks:** Middleware controls what happens (it can return its own response or skip the
-	request). Hooks react to what happened (their return values are ignored). See [Hooks](/docs/hooks) for
-	details.
-</Callout>
+Use one to:
 
-## Writing a Middleware
+- [Change the request](#changing-the-request) before it's sent
+- [Change the response](#changing-the-response) before CallApi reads it
+- [Skip the request](#skipping-the-request) and return your own response
+- [Return a fallback](#when-the-server-cant-be-reached) when the server can't be reached
 
-Pass an array of functions as `middlewares`. Each one calls `next()` to run the rest of the chain, ending with fetch, and returns a `Response`:
+If you only want to react to something, such as showing a message after an error, use a [hook](/docs/hooks) instead. See [Middleware or hook?](#middleware-or-hook)
+
+## Quick Start
+
+This middleware logs how long each request takes:
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -22,11 +25,14 @@ const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
 	middlewares: [
 		async ({ input, next }) => {
-			console.log("Request:", input);
+			// Before the request
+			const startTime = Date.now();
 
+			// Send the request and wait for the response
 			const response = await next();
 
-			console.log("Response:", response.status);
+			// After the response
+			console.log(`${input} took ${Date.now() - startTime}ms`);
 
 			return response;
 		},
@@ -34,15 +40,16 @@ const callApi = createFetchClient({
 });
 ```
 
-Each middleware receives:
+Every middleware follows two rules:
 
-- `input` and `init`: what fetch is about to be called with
-- `next`: runs the rest of the chain and returns its response
-- `options`, `request`, `config` and `baseConfig`: the same values hooks receive
+1. Call `next()` to continue. It runs the next middleware, or sends the request if there are none left.
+2. Return a `Response`, usually the one `next()` gave you.
+
+## What You Can Do
 
 ### Changing the request
 
-Pass changes to `next()`. Anything you leave out stays the same:
+Pass your changes to `next()`. Anything you leave out stays the same:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -52,13 +59,57 @@ await callApi("/users", {
 });
 ```
 
-- `init`: merged over the current `init`. The merge is shallow, so passing `headers` replaces all of them.
-- `input`: replaces the URL or request.
-- `fetch`: uses a different fetch function for this request, instead of `customFetchImpl` or the global `fetch`. The other middlewares still run. If several middlewares set one, the outermost wins.
+`next()` accepts:
+
+| Option  | What it does                                                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------- |
+| `init`  | Changes fetch options, such as `cache` or `headers`                                                           |
+| `input` | Replaces the URL                                                                                              |
+| `fetch` | Sends this request with a different fetch function. If several middlewares set one, the first one listed wins |
+
+Setting `headers` replaces all of them. To add one, copy the current headers first:
+
+```ts twoslash title="api.ts"
+import { callApi } from "@zayne-labs/callapi";
+
+await callApi("/users", {
+	middlewares: [
+		({ init, next }) => {
+			const headers = new Headers(init?.headers);
+
+			headers.set("X-Request-Id", crypto.randomUUID());
+
+			return next({ init: { headers } });
+		},
+	],
+});
+```
+
+### Changing the response
+
+Return a different `Response` from the one `next()` gave you. This one treats a `404` as an empty list:
+
+```ts twoslash title="api.ts"
+import { callApi } from "@zayne-labs/callapi";
+
+const { data } = await callApi("/users/search", {
+	middlewares: [
+		async ({ next }) => {
+			const response = await next();
+
+			if (response.status === 404) {
+				return Response.json([]);
+			}
+
+			return response;
+		},
+	],
+});
+```
 
 ### Skipping the request
 
-Return a `Response` without calling `next()`:
+Return a `Response` without calling `next()`, and the request is never sent:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -76,17 +127,87 @@ await callApi("/users", {
 });
 ```
 
+### When the server can't be reached
+
+If there's no response at all, such as when the user is offline, `next()` throws. Catch it to return your own:
+
+```ts twoslash title="api.ts"
+import { callApi } from "@zayne-labs/callapi";
+
+const { data } = await callApi<string[]>("https://api.example.com/notifications", {
+	middlewares: [
+		async ({ init, next }) => {
+			try {
+				return await next();
+			} catch (error) {
+				// Canceled or timed out
+				if (init?.signal?.aborted) {
+					throw error;
+				}
+
+				return Response.json([]);
+			}
+		},
+	],
+});
+```
+
+A `404` or `500` is still a response, so it doesn't throw.
+
 ## Order
 
-The first middleware in the array runs first, and plugin middlewares run after yours:
+Middlewares run in the order you list them. The code after `next()` then runs in the opposite order, as the response comes back:
 
-**Your middlewares (top to bottom) → Plugins (last to first) → fetch**
+```ts twoslash title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
 
-With retries and `refetch()`, middlewares run again for every attempt.
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	middlewares: [
+		async ({ next }) => {
+			console.log("first: before");
+			const response = await next();
+			console.log("first: after");
 
-## Base and Request Middlewares
+			return response;
+		},
+		async ({ next }) => {
+			console.log("second: before");
+			const response = await next();
+			console.log("second: after");
 
-Middlewares on the base config run for every request. When a request sets its own, an array **replaces** the base ones, and a function lets you keep them. This is the same as how [`plugins`](/docs/plugins) work.
+			return response;
+		},
+	],
+});
+
+await callApi("/users");
+```
+
+```text title="Output"
+first: before
+  second: before
+    (request is sent)
+  second: after
+first: after
+```
+
+- **Plugins:** your middlewares run first, then the ones from your plugins, in the order the plugins are listed.
+- **Skipped requests:** if a middleware doesn't call `next()`, none of the ones after it run.
+- **Retries:** middlewares run again for every retry and every `refetch()`.
+
+## Changing Middlewares for One Request
+
+Middlewares on the base config run for every request. A request can set its own `middlewares` to change that:
+
+| On the request                                                                  | What runs                               |
+| ------------------------------------------------------------------------------- | --------------------------------------- |
+| Nothing                                                                         | The base middlewares                    |
+| `middlewares: [requestMiddleware]`                                              | Only `requestMiddleware`                |
+| `middlewares: ({ baseMiddlewares }) => [requestMiddleware, ...baseMiddlewares]` | `requestMiddleware`, then the base ones |
+| `middlewares: []`                                                               | None                                    |
+
+An array **replaces** the base middlewares. To keep them, pass a function, which gives you `baseMiddlewares` to use however you like:
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -105,28 +226,24 @@ const callApi = createFetchClient({
 	middlewares: [logRequest],
 });
 
-// Runs skipCache only
-await callApi("/users", { middlewares: [skipCache] });
-
-// Runs skipCache, then logRequest
+// Add one: runs skipCache, then logRequest
 await callApi("/users", {
 	middlewares: ({ baseMiddlewares }) => [skipCache, ...baseMiddlewares],
 });
 
-// Runs every base middleware except logRequest
+// Remove one: runs every base middleware except logRequest
 await callApi("/users", {
 	middlewares: ({ baseMiddlewares }) => baseMiddlewares.filter((item) => item !== logRequest),
 });
-
-// Runs none of them
-await callApi("/users", { middlewares: [] });
 ```
 
-None of these affect plugin middlewares. To drop those, change the request's `plugins`.
+`defineMiddleware` gives you types when you write a middleware outside the config.
+
+Middlewares from plugins still run in every case. To leave those out, change the request's [`plugins`](/docs/plugins).
 
 ## Adding Options
 
-Use `defineMiddlewareWithContext` when a middleware needs its own option. The option is then typed wherever the middleware is used:
+A middleware can add its own option to your client. Describe the option in a type, then define the middleware with `defineMiddlewareWithContext`:
 
 ```ts twoslash title="api.ts"
 import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
@@ -138,12 +255,11 @@ type TimingContext = GetCallApiContext<{
 
 const timingMiddleware = defineMiddlewareWithContext<TimingContext>()(async ({ next, options }) => {
 	const startTime = performance.now();
+	const response = await next();
 
-	try {
-		return await next();
-	} finally {
-		options.onTiming?.(performance.now() - startTime);
-	}
+	options.onTiming?.(performance.now() - startTime);
+
+	return response;
 });
 
 const callApi = createFetchClient({
@@ -156,71 +272,33 @@ await callApi("/users", {
 });
 ```
 
-If you also need hooks or setup code, write a [plugin](/docs/plugins) instead.
+If you also need hooks or setup code, write a [plugin](/docs/plugins#middleware). Plugins take the same `middlewares` array.
 
-## In Plugins
+## What a Middleware Receives
 
-Plugins take the same `middlewares` array. See [Plugins](/docs/plugins#middleware) for more.
+| Property                  | Description                                                        |
+| ------------------------- | ------------------------------------------------------------------ |
+| `next`                    | Runs the next middleware, or sends the request                     |
+| `input`                   | The URL about to be requested                                      |
+| `init`                    | The fetch options about to be used, such as `method` and `headers` |
+| `options`                 | The CallApi options for this request, including your own           |
+| `request`                 | The fetch options CallApi prepared, before any middleware changes  |
+| `config` and `baseConfig` | What was passed to this request, and to `createFetchClient`        |
 
-```ts twoslash title="plugins.ts"
-import { definePlugin } from "@zayne-labs/callapi/utils";
+To type a middleware yourself, see [Middleware Types](/docs/utilities/type-helpers#middleware-types).
 
-const loggingPlugin = definePlugin({
-	id: "logging",
-	name: "Logging Plugin",
+## Middleware or Hook?
 
-	middlewares: [
-		async ({ init, input, next }) => {
-			console.log("→", init?.method ?? "GET", input);
+A middleware controls the request. A hook reacts to it, and its return value is ignored.
 
-			const response = await next();
+| You want to                                | Use                 |
+| ------------------------------------------ | ------------------- |
+| Decide whether the request is sent         | Middleware          |
+| Return a different response                | Middleware          |
+| Send some requests with a different fetch  | Middleware          |
+| Queue or time requests                     | Middleware          |
+| Log or track what happened                 | [Hook](/docs/hooks) |
+| Change request options before they're sent | [Hook](/docs/hooks) |
+| Show a message when a request fails        | [Hook](/docs/hooks) |
 
-			console.log("←", response.status, input);
-
-			return response;
-		},
-	],
-});
-```
-
-## Handling Errors
-
-`next()` rejects when the request fails to reach the server, so you can catch that and return a fallback. HTTP errors don't reject; check `response.status` for those.
-
-```ts twoslash title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const callApi = createFetchClient({
-	middlewares: [
-		async ({ init, next }) => {
-			try {
-				return await next();
-			} catch (error) {
-				// Let aborts and timeouts through
-				if (init?.signal?.aborted) {
-					throw error;
-				}
-
-				return Response.json({ message: "Could not reach the server" }, { status: 503 });
-			}
-		},
-	],
-});
-```
-
-To type a middleware yourself, see [Middleware Types](/docs/utilities/type-helpers#middleware-types). For caching, use the [cache plugin](/docs/plugins/cache). Longer examples are in [Recipes](/docs/recipes/streaming-ai-responses).
-
-## Middleware or Hooks?
-
-**Use middleware to:**
-
-- Decide whether fetch is called at all
-- Use a different fetch for some requests
-- Return a different response
-- Wrap the call, for example to queue or time it
-
-**Use hooks to:**
-
-- Log or track what happened
-- Change request options before they're sent
-- React to errors, for example by showing a message
+For caching, use the [cache plugin](/docs/plugins/cache). For longer examples, see [Recipes](/docs/recipes/streaming-ai-responses).

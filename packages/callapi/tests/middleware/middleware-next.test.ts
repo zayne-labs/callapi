@@ -1,5 +1,11 @@
 import { expect, expectTypeOf, test, vi } from "vitest";
-import { createFetchClient, type CallApiPlugin, type Middleware, type NextOptions } from "../../src";
+import {
+	createFetchClient,
+	type CallApiPlugin,
+	type Middleware,
+	type NextOptions,
+	type RequestStreamContext,
+} from "../../src";
 import { defineMiddleware, definePlugin } from "../../src/utils/external";
 import {
 	createFetchMock,
@@ -84,7 +90,7 @@ test("arrays run top to bottom at every level", async () => {
 			...baseMiddlewares,
 		],
 	});
-	expect(order).toEqual(["req-a", "req-b", "base-a", "base-b", "p2-a", "p2-b", "p1-a", "p1-b"]);
+	expect(order).toEqual(["req-a", "req-b", "base-a", "base-b", "p1-a", "p1-b", "p2-a", "p2-b"]);
 });
 
 test("a request can replace, drop or clear the base middlewares", async () => {
@@ -157,6 +163,84 @@ test("next({ init }) keeps the request with onRequestStream", async () => {
 	expect(received?.headers.get("x-test")).toBe("1");
 	expect(await received?.text()).toBe("hello");
 	expect(events).toHaveBeenCalled();
+});
+
+test("next() can be called twice with onRequestStream", async () => {
+	const bodies: string[] = [];
+	const client = createFetchClient({
+		baseURL,
+		customFetchImpl: async (input, init) => {
+			bodies.push(await new Request(input, init).text());
+			return createMockResponse({});
+		},
+		middlewares: [
+			async ({ next }) => {
+				await next();
+				return next();
+			},
+		],
+	});
+	const events = vi.fn<(context: RequestStreamContext) => void>();
+	const { error } = await client("/x", { body: "hello", method: "POST", onRequestStream: events });
+	expect(error).toBeNull();
+	expect(bodies).toEqual(["hello", "hello"]);
+	expect(events.mock.calls.filter(([{ event }]) => event.progress === 100)).toHaveLength(2);
+});
+
+test("middlewares and fetch get the same init with onRequestStream", async () => {
+	const inits: Array<RequestInit | undefined> = [];
+	const client = createFetchClient({
+		baseURL,
+		customFetchImpl: (_input, init) => {
+			inits.push(init);
+			return createMockResponse({});
+		},
+		middlewares: [
+			({ next }) => next({ init: { next: { revalidate: 60 } } as RequestInit }),
+			({ init, next }) => {
+				inits.push(init);
+				return next();
+			},
+		],
+	});
+	await client("/x", { body: "hello", method: "POST", onRequestStream: () => {} });
+	expect(inits[0]).toMatchObject({ body: "hello", method: "POST", next: { revalidate: 60 } });
+	expect(inits[1]).toMatchObject({ method: "POST", next: { revalidate: 60 } });
+	expect(inits[1]?.body).toBeInstanceOf(ReadableStream);
+});
+
+test("onRequestStream tracks a body replaced by a middleware", async () => {
+	let received: string | undefined;
+	const client = createFetchClient({
+		baseURL,
+		customFetchImpl: async (input, init) => {
+			received = await new Request(input, init).text();
+			return createMockResponse({});
+		},
+		middlewares: [({ next }) => next({ init: { body: "a longer body" } })],
+	});
+	const events = vi.fn<(context: RequestStreamContext) => void>();
+	await client("/x", { body: "hello", method: "POST", onRequestStream: events });
+	expect(received).toBe("a longer body");
+	expect(events.mock.lastCall?.[0].event).toMatchObject({ progress: 100, totalBytes: 13 });
+});
+
+test("onRequestStream keeps FormData readable by the server", async () => {
+	let received: FormData | undefined;
+	const client = createFetchClient({
+		baseURL,
+		customFetchImpl: async (input, init) => {
+			received = await new Request(input, init).formData();
+			return createMockResponse({});
+		},
+	});
+	const body = new FormData();
+	body.append("name", "John");
+	body.append("file", new File(["content"], "a.txt"));
+	const { error } = await client("/x", { body, method: "POST", onRequestStream: () => {} });
+	expect(error).toBeNull();
+	expect(received?.get("name")).toBe("John");
+	expect(await (received?.get("file") as File).text()).toBe("content");
 });
 
 test("runs once per attempt with retries and refetch", async () => {

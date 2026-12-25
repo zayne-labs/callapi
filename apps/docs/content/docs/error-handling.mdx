@@ -1,164 +1,86 @@
 ---
 title: Error Handling
-description: Learn more about how to handle errors in CallApi
+description: Find out what went wrong, and choose between returned and thrown errors
 icon: ShieldExclamationPoint
 ---
 
-It's prevalent knowledge that making network requests is inherently risky. Things can go wrong for many reasons:
-
-- The server might be down.
-- The server might respond with an error status like 404 Not Found (the resource doesn't exist) or 500 Internal Server Error (something broke on the server).
-- There might be a network issue.
-- The request might timeout.
-- The response data might not be in the format you expected (e.g., not valid JSON).
-
-When using the standard browser fetch API, handling these failures can sometimes be a bit clunky due to the following reasons:
-
-- Network errors throw one type of error
-- Non-2xx HTTP responses don't throw errors by default (you have to check response.ok)
-- Parsing errors might throw yet another type
-
-This can lead to complex if/else chains and unwieldy try...catch blocks just to figure out what went wrong.
-
-CallApi aims to make dealing with these failures much more predictable and convenient.
-
-## Structure of the `error` property
-
-As introduced in the [Getting Started](/docs/getting-started) guide, CallApi wraps responses in a result object with three key properties: `data`, `error`, and `response`.
-
-When something goes wrong, the `error` property contains a structured object with:
-
-1. **name**: A string identifying the type of error (e.g., `'HTTPError'`, `'ValidationError'`, `'TypeError'`, `'TimeoutError'`, ...etc).
-
-2. **message**: A brief description of what went wrong:
-   - For HTTP errors: The error message from the server, or if not provided, falls back to the `defaultHTTPErrorMessage` option
-   - For validation errors: A formatted error message derived from the validation issues array
-   - For non-HTTP errors: The error message from the JavaScript error object that caused the error
-
-3. **errorData**: The detailed error information:
-   - For HTTP errors: It is set to the `parsed error response from the API`
-   - For validation errors: It is set to the `validation issues array`
-   - For non-HTTP errors: It is set to `false`
-
-4. **originalError**: The original error object that caused the error:
-   - For HTTP errors: `HTTPError`
-   - For validation errors: `ValidationError`
-   - For non-HTTP errors: The underlying javascript error object (e.g., `TypeError`, `DOMException`, etc.)
+A request can fail in many ways: the server is down, it answers with a `404`, it takes too long, or the data isn't what you expected. With `fetch`, each of these shows up differently. With CallApi, they all end up in `error`:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
 
-const { error } = await callApi("https://my-api.com/api/v1/session");
-// @annotate: Hover over the error object to see the type
-```
+type User = { id: number; name: string };
 
-## Handling HTTP Errors
-
-One of the most common types of errors you'll encounter is when the server responds with a status code outside the 200-299 range (like 400, 401, 403, 404, 500, 503, etc.). Standard `fetch` doesn't throw an error for these responses.
-
-CallApi, by default, wraps these responses in an `HTTPError`.
-You can customize the error response data type by providing a second generic type argument to callApi.
-
-```ts twoslash title="api.ts"
-import { callApi } from "@zayne-labs/callapi";
-
-type ErrorData = {
-	errors: Array<string | string[]>;
-	message: string;
-};
-
-const { error } = await callApi<unknown, ErrorData>("/api/endpoint");
+const { data, error } = await callApi<User>("https://api.example.com/users/1");
 
 if (error) {
-	console.log(error.errorData);
+	console.error(error.message);
+} else {
+	console.log(data.name);
 }
 ```
 
-Since the `error` property is a discriminated union, you can use the `isHTTPError` utility from `@zayne-labs/callapi/utils` to check if it's an HTTP error:
+Once you've checked `error`, TypeScript knows that `data` is set.
+
+## The Error Object
+
+| Property        | Description                                                                         |
+| --------------- | ----------------------------------------------------------------------------------- |
+| `name`          | The kind of error, such as `"HTTPError"`                                            |
+| `message`       | What went wrong. For an error status, this is the server's `message` if it sent one |
+| `errorData`     | Details from the server or the schema. `false` for any other error                  |
+| `originalError` | The error object behind it                                                          |
+
+## Kinds of Errors
+
+| What went wrong                                       | `name`              | `errorData`        | Check with          |
+| ----------------------------------------------------- | ------------------- | ------------------ | ------------------- |
+| The server answered with an error status              | `HTTPError`         | The response body  | `isHTTPError`       |
+| The data doesn't match its [schema](/docs/validation) | `ValidationError`   | The list of issues | `isValidationError` |
+| The request timed out                                 | `TimeoutError`      | `false`            | `isJavascriptError` |
+| The request was canceled                              | `AbortError`        | `false`            | `isJavascriptError` |
+| The server couldn't be reached                        | Usually `TypeError` | `false`            | `isJavascriptError` |
+
+Use the check functions to handle each kind:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
-import { isHTTPError } from "@zayne-labs/callapi/utils";
+import { isHTTPError, isValidationError } from "@zayne-labs/callapi/utils";
 
-type UserData = {
-	completed: boolean;
-	id: number;
-	title: string;
-	userId: string;
-};
+type User = { id: number; name: string };
+type ApiError = { code: string; message: string };
 
-type ErrorResponseData = {
-	errors?: Array<string | string[]>;
-	message?: string;
-};
-
-const { data, error } = await callApi<UserData, ErrorResponseData>("https://my-api.com/api/v1/session");
+const { data, error, response } = await callApi<User, ApiError>("https://api.example.com/users/1");
 
 if (isHTTPError(error)) {
-	console.error(error);
-	console.error(error.name); // 'HTTPError'
-	console.error(error.message);
-	console.error(error.errorData); // Will be set to the error response data
+	// The server's answer, typed as ApiError
+	console.error(response?.status, error.errorData);
+} else if (isValidationError(error)) {
+	console.error("Unexpected data:", error.errorData);
+} else if (error) {
+	console.error("Request failed:", error.message);
+} else {
+	console.log(data.name);
 }
 ```
 
-## Handling Validation Errors
-
-When schema validation fails, CallApi wraps the failure in a `ValidationError`. See the [Validation](/docs/validation) section for details.
-
-You can use the `isValidationError` utility to check specifically for this error type:
-
-```ts twoslash title="api.ts"
-import { callApi } from "@zayne-labs/callapi";
-import { isValidationError } from "@zayne-labs/callapi/utils";
-import { z } from "zod";
-
-const dataSchema = z.object({
-	id: z.number(),
-	userId: z.string(),
-	title: z.string(),
-	completed: z.boolean(),
-});
-
-const { data, error } = await callApi("https://my-api.com/api/v1/session", {
-	schema: {
-		data: dataSchema,
-	},
-});
-
-if (isValidationError(error)) {
-	console.error(error.name); // 'ValidationError'
-	console.error(error.errorData); // Validation issues array
-}
-```
+The second type, `ApiError`, describes what your server sends when something goes wrong. To check it at runtime as well, use an [`errorData` schema](/docs/validation).
 
 ## Throwing Errors
 
-Set `throwOnError: true` to throw errors instead of returning them—useful for libraries expecting promise rejection:
+Some libraries, such as React Query, expect errors to be thrown. Set `throwOnError` to do that instead of returning them:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
 import { isHTTPErrorInstance, isValidationErrorInstance } from "@zayne-labs/callapi/utils";
 
-type UserData = {
-	completed: boolean;
-	id: number;
-	title: string;
-	userId: string;
-};
-
-type ErrorResponseData = {
-	errors?: Array<string | string[]>;
-	message?: string;
-};
+type ApiError = { code: string; message: string };
 
 try {
-	const { data } = await callApi<UserData>("https://my-api.com/api/v1/session", {
-		throwOnError: true,
-	});
+	const { data } = await callApi("https://api.example.com/users/1", { throwOnError: true });
 } catch (error) {
-	if (isHTTPErrorInstance<ErrorResponseData>(error)) {
-		console.error(error.errorData);
+	if (isHTTPErrorInstance<ApiError>(error)) {
+		console.error(error.response.status, error.errorData);
 	}
 
 	if (isValidationErrorInstance(error)) {
@@ -167,88 +89,29 @@ try {
 }
 ```
 
-**Conditional throwing:**
+The check functions differ because the errors do:
 
-You can also pass a function to `throwOnError` for conditional throwing based on the error context:
+- **Returned errors:** use `isHTTPError` and `isValidationError`.
+- **Thrown errors:** use `isHTTPErrorInstance` and `isValidationErrorInstance`.
+
+### Throwing only some errors
+
+Pass a function to decide for each error. Return `true` to throw it, or `false` to return it as usual:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
-import { isHTTPError, isValidationError } from "@zayne-labs/callapi/utils";
 
-// Only throw for authentication errors
-const resultOne = await callApi("https://my-api.com/api/v1/session", {
+// Throw when signed out, and return every other error
+const { data, error } = await callApi("https://api.example.com/users/1", {
 	throwOnError: ({ response }) => response?.status === 401,
 });
-
-// Throw for client errors (user mistakes) but not server errors (temporary issues)
-const resultTwo = await callApi("https://my-api.com/api/users", {
-	throwOnError: ({ response }) => {
-		if (!response) {
-			return false;
-		}
-
-		return response.status >= 400 && response.status < 500;
-	},
-});
-
-// Complex conditional logic based on error type and context
-const resultThree = await callApi("https://my-api.com/api/sensitive", {
-	throwOnError: ({ error, response, options }) => {
-		// Always throw validation errors - data integrity is critical
-		if (isValidationError(error)) {
-			return true;
-		}
-
-		// Throw HTTP errors for sensitive endpoints
-		if (isHTTPError(error) && response?.status === 403 && options.initURL?.includes("/sensitive")) {
-			return true;
-		}
-
-		// Throw rate limiting errors during business hours (handle differently off-hours)
-		if (response?.status === 429) {
-			const hour = new Date().getHours();
-			return hour >= 9 && hour <= 17;
-		}
-
-		// Return other errors in result object
-		return false;
-	},
-});
 ```
 
-## Type Narrowing
+## Handling Errors in One Place
 
-The `data` and `error` properties form a discriminated union—if one is present, the other is null. TypeScript automatically narrows types after error checks:
+To show a message or report every error without repeating it at each call, use the [`onError` hook](/docs/hooks#onerror) or the [notify plugin](/docs/plugins/notify).
 
-```ts twoslash title="api.ts"
-import { callApi } from "@zayne-labs/callapi";
-import { isHTTPError } from "@zayne-labs/callapi/utils";
+## Trying Again
 
-type UserData = {
-	completed: boolean;
-	id: number;
-	title: string;
-	userId: string;
-};
-
-type ErrorResponseData = {
-	errors?: Array<string | string[]>;
-	message?: string;
-};
-
-const { data, error } = await callApi<UserData, ErrorResponseData>("https://my-api.com/api/v1/session");
-
-if (isHTTPError(error)) {
-	console.error(error);
-} else if (error) {
-	console.error(error);
-} else {
-	console.log(data); // TypeScript knows data is not null
-}
-```
-
-## Error Recovery with `refetch`
-
-Sometimes you want to silently recover from an error and retry the request (e.g., refreshing an expired auth token). CallApi provides a `refetch()` function within the `options` object of your error hooks for this purpose.
-
-For common recovery patterns like token refreshing, see the [Authorization guide](/docs/authorization#refreshing-tokens).
+- **Automatically:** set [`retryAttempts`](/docs/timeout-and-retries#retries).
+- **After fixing the problem:** call [`refetch()`](/docs/hooks#manual-refetching) from a hook, for example once you've refreshed an expired session.

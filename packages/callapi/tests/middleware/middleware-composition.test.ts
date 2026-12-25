@@ -67,7 +67,7 @@ test("middleware composes in correct order: per-request → base → plugin → 
 	]);
 });
 
-test("multiple plugin middlewares execute in reverse registration order", async () => {
+test("multiple plugin middlewares run in the order the plugins are listed", async () => {
 	using ignoredMockFetch = createFetchMock();
 	const executionOrder: string[] = [];
 	mockFetchSuccess(mockUser);
@@ -119,12 +119,12 @@ test("multiple plugin middlewares execute in reverse registration order", async 
 	await client("/users/1");
 
 	expect(executionOrder).toEqual([
-		"plugin3-before",
-		"plugin2-before",
 		"plugin1-before",
-		"plugin1-after",
-		"plugin2-after",
+		"plugin2-before",
+		"plugin3-before",
 		"plugin3-after",
+		"plugin2-after",
+		"plugin1-after",
 	]);
 });
 

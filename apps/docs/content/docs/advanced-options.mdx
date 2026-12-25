@@ -186,48 +186,27 @@ const client = createFetchClient({
 
 ## Meta Field
 
-Associate metadata with requests for logging, tracing, or custom handling in hooks and middleware.
+`meta` carries extra information about a request that your hooks, middlewares and plugins can read. It's never sent to the server:
 
-Use `metaHelper<T>()` in the base config to type metadata for one `callApi` instance. It adds no runtime value:
-
-```ts
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 import { metaHelper } from "@zayne-labs/callapi/utils";
 
 const callApi = createFetchClient({
-	meta: metaHelper<{ requestId?: string; source?: "background" | "dashboard" }>(),
-});
+	meta: metaHelper<{ feature?: string }>(),
 
-await callApi("/users", { meta: { source: "dashboard" } });
-```
-
-Use a plain object when you want actual default metadata. Its shape does not register a type for the `callApi` instance.
-
-A request's `meta` replaces the base `meta` entirely.
-
-Only use `metaHelper()` in the base config. It returns `undefined`, so passing it to an individual call sends no metadata. Pass a plain metadata object there instead.
-
-```ts title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-const callApi = createFetchClient({
-	onError: ({ options, error }) => {
-		// Access metadata passed with the request
-		logError({
-			userId: options.meta?.userId,
-			requestId: options.meta?.requestId,
-			error,
-		});
+	onError: ({ error, options }) => {
+		console.error(`[${options.meta?.feature}]`, error.message);
 	},
 });
 
-await callApi("/api/data", {
-	meta: {
-		userId: currentUser.id,
-		requestId: generateId(),
-	},
-});
+await callApi("/users", { meta: { feature: "dashboard" } });
 ```
+
+- **Types:** `metaHelper` in the base config tells TypeScript what `meta` can contain. It has no value of its own, so only use it there.
+- **Defaults:** to give every request the same `meta`, pass a plain object to the base config instead. A request's own `meta` replaces it entirely.
+
+To use the same type in every client, see [Global Meta Registration](/docs/utilities/type-helpers#global-meta-registration).
 
 ## Types
 

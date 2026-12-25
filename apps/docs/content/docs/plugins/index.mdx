@@ -1,416 +1,231 @@
 ---
 title: Plugins
-description: Extend CallApi's functionality with plugins
+description: Package reusable behavior and add it to any client
 ---
 
-Plugins extend CallApi with reusable functionality like authentication, logging, caching, or custom request/response handling. They can modify requests before they're sent, intercept fetch calls at the network layer, and hook into various points in the request lifecycle.
+A plugin bundles behavior that you'd otherwise repeat in every client, such as attaching a token or logging requests. It can contain hooks, middlewares, setup code and its own options.
 
-## Creating a Plugin
+## Official Plugins
 
-Use the `definePlugin` helper for type-safe plugin creation:
+| Plugin                                           | What it does                                            |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| [Auth](/docs/plugins/auth)                       | Attaches the token and refreshes the session on a `401` |
+| [Cache](/docs/plugins/cache)                     | Caches responses                                        |
+| [Logger](/docs/plugins/logger)                   | Logs requests, responses and errors                     |
+| [Notify](/docs/plugins/notify)                   | Shows errors and successes through your toast library   |
+| [Upload Progress](/docs/plugins/upload-progress) | Tracks upload progress in every browser                 |
 
-```ts twoslash title="plugins.ts"
+## Quick Start
+
+Write a plugin with `definePlugin`, then add it to a client:
+
+```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const envPlugin = definePlugin({
-	id: "env-plugin",
-	name: "Environment Plugin",
-	description: "Adds environment-specific headers to requests",
-	version: "1.0.0",
+const requestIdPlugin = definePlugin({
+	id: "request-id",
+	name: "Request ID",
 
-	setup: ({ request, options, initURL }) => {
-		const env = process.env.NODE_ENV || "development";
-
-		const updatedRequest = {
-			...request,
-			headers: { ...request.headers, "X-Environment": env },
-		};
-
-		const updatedOptions = {
-			...options,
-			meta: {
-				...options.meta,
-				env,
-			},
-		};
-
-		const updatedInitURL = initURL.replace("http://localhost:3000", "http://localhost:3001");
-
-		return {
-			initURL: updatedInitURL,
-			options: updatedOptions,
-			request: updatedRequest,
-		};
+	hooks: {
+		onRequest: ({ request }) => {
+			request.headers["X-Request-Id"] = crypto.randomUUID();
+		},
 	},
 });
 
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
-	plugins: [envPlugin],
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [requestIdPlugin],
 });
 ```
 
-Or alternatively, you can also use TypeScript's `satisfies` keyword together with `CallApiPlugin` type to achieve the same effect:
+Every request from `callApi` now sends an `X-Request-Id` header.
 
-```ts twoslash title="plugins.ts"
-import type { CallApiPlugin } from "@zayne-labs/callapi";
+## What a Plugin Can Contain
 
-const envPlugin = {
-	id: "env-plugin",
-	name: "Environment Plugin",
-	description: "Adds environment-specific headers to requests",
-	version: "1.0.0",
+| Property                           | Use it to                                               |
+| ---------------------------------- | ------------------------------------------------------- |
+| `id` and `name`                    | Identify the plugin. Both are required                  |
+| [`setup`](#setup)                  | Change the URL, options or request before anything else |
+| [`hooks`](#hooks)                  | React to a stage of the request, such as an error       |
+| [`middlewares`](#middleware)       | Wrap the request, to change it, time it or skip it      |
+| [Its own options](#adding-options) | Let requests configure the plugin                       |
 
-	setup: ({ request }) => {
-		const env = process.env.NODE_ENV || "development";
+### Setup
 
-		const updatedRequest = {
-			...request,
-			headers: { ...request.headers, "X-Environment": env },
-		};
-
-		return {
-			request: updatedRequest,
-		};
-	},
-} satisfies CallApiPlugin;
-```
-
-## Using Plugins
-
-### Base Plugins
-
-Add plugins when creating a `callApi` instance to apply them to all requests:
-
-```ts title="api.ts"
-const callBackendApi = createFetchClient({
-	plugins: [
-		envPlugin, // Handle environment-specific configurations
-		loggingPlugin, // Log request/response details
-	],
-});
-```
-
-### Per-Request Plugins
-
-Add plugins to individual requests for specific calls:
-
-```ts title="api.ts"
-const { data } = await callBackendApi("/users", {
-	plugins: [metricsPlugin],
-});
-```
-
-<Callout type="info">
-	By default, passing `plugins` to a request replaces base plugins. To keep base plugins and add new ones,
-	use a callback.
-</Callout>
-
-```ts title="api.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-import { envPlugin, loggingPlugin, metricsPlugin } from "./plugins";
-
-const callBackendApi = createFetchClient({
-	plugins: [envPlugin, loggingPlugin],
-});
-
-const { data } = await callBackendApi("/users", {
-	plugins: ({ basePlugins }) => [...basePlugins, metricsPlugin], // Add metrics plugin while keeping base plugins
-});
-```
-
-## Plugin Anatomy
-
-### Setup Function
-
-The `setup` function runs before any request processing begins. It receives the initial URL, options, and request, and can return modified versions of these values. This is useful for transforming requests before CallApi's internal processing.
+`setup` runs first, before any hooks. Return only the parts you want to change:
 
 ```ts twoslash title="plugins.ts"
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const envPlugin = definePlugin({
-	id: "env-plugin",
-	name: "Environment Plugin",
-	description: "A plugin that adds environment-specific headers to requests",
-	version: "1.0.0",
+const platformPlugin = definePlugin({
+	id: "platform",
+	name: "Platform",
 
-	setup: ({ request }) => {
-		const env = process.env.NODE_ENV ?? "development";
-		const platform = globalThis.window !== undefined ? "browser" : "node";
-		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-		const updatedRequest = {
+	setup: ({ request }) => ({
+		request: {
 			...request,
-			headers: {
-				...request.headers,
-				"X-Environment": env,
-				"X-Client-Platform": platform,
-				"X-Client-Timezone": timezone,
-			},
-		};
-
-		return {
-			request: updatedRequest,
-		};
-	},
+			headers: { ...request.headers, "X-Platform": "web" },
+		},
+	}),
 });
 ```
+
+You can return `request`, `options` and `initURL`. Each one replaces the current value, so spread the old one to keep the rest.
 
 ### Hooks
 
-Plugins can define hooks that run at different stages of the request lifecycle. Hooks can be an object or a function that returns an object (useful for accessing setup context). See [Hooks](/docs/hooks) for detailed information about available hooks.
+Plugins can use every [hook](/docs/hooks). They run in addition to the hooks on the client and the request:
 
 ```ts twoslash title="plugins.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const myPlugin = definePlugin({
-	id: "my-plugin",
-	name: "My Plugin",
-	description: "A plugin that does something",
-	version: "1.0.0",
+const errorLogPlugin = definePlugin({
+	id: "error-log",
+	name: "Error Log",
 
 	hooks: {
-		onError: (ctx) => {
-			// Do something with context object
+		onError: ({ error, options }) => {
+			console.error(`${options.initURL} failed:`, error.message);
 		},
-		onSuccess: (ctx) => {
-			// Do something with context object
-		},
-
-		// More hooks can be added here
 	},
-});
-
-const callBackendApi = createFetchClient({
-	baseURL: "http://localhost:3000",
-	plugins: [myPlugin],
 });
 ```
 
-**Dynamic Hooks:**
-
-Hooks can also be a function that receives the plugin setup context:
+To share a value between hooks, pass a function that returns them. It runs once per attempt, so each request gets its own `startTime`:
 
 ```ts twoslash title="plugins.ts"
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const dynamicPlugin = definePlugin({
-	id: "dynamic-plugin",
-	name: "Dynamic Plugin",
+const timingPlugin = definePlugin({
+	id: "timing",
+	name: "Timing",
 
-	hooks: (context) => {
+	hooks: ({ initURL }) => {
 		const startTime = Date.now();
 
 		return {
-			onSuccess: () => {
-				console.log(`Request to ${context.initURL} took ${Date.now() - startTime}ms`);
+			onResponse: () => {
+				console.log(`${initURL} took ${Date.now() - startTime}ms`);
 			},
 		};
 	},
 });
 ```
 
-<Callout type="info">
-	When multiple plugins are registered, their `setup` functions and hooks execute in the order they appear
-	in the plugins array.
-</Callout>
-
 ### Middleware
 
-Plugins can wrap the fetch call with the `middlewares` property. It takes an array, or a function that receives the setup context and returns one. See [Middlewares](/docs/middlewares) for what they can do.
+Use a [middleware](/docs/middlewares) when the plugin needs to control the request, not just react to it. This one answers with an error response when the user is offline:
 
-**Static Middleware:**
-
-```ts title="plugins.ts"
+```ts twoslash title="plugins.ts"
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const loggingPlugin = definePlugin({
-	id: "logging",
-	name: "Logging Plugin",
-	version: "1.0.0",
+const offlinePlugin = definePlugin({
+	id: "offline",
+	name: "Offline",
 
 	middlewares: [
-		async ({ init, input, next }) => {
-			console.log("→", init?.method ?? "GET", input);
+		({ next }) => {
+			if (!navigator.onLine) {
+				return Response.json({ message: "You are offline" }, { status: 503 });
+			}
 
-			const response = await next();
-
-			console.log("←", response.status, input);
-
-			return response;
+			return next();
 		},
 	],
 });
 ```
 
-**Dynamic Middleware:**
+Like `hooks`, `middlewares` can also be a function that returns the array.
 
-Use a function when the middleware needs values from the plugin setup context. It runs once per request:
+## Adding Options
 
-```ts twoslash title="plugins.ts"
-import type { PluginSetupContext } from "@zayne-labs/callapi";
-import { definePlugin } from "@zayne-labs/callapi/utils";
+A plugin can add its own options to the client. Describe them in a type, then define the plugin with `definePluginWithContext`. Here, `apiVersion` can be set on the client or on a request:
 
-const debugPlugin = definePlugin({
-	id: "debug",
-	name: "Debug Plugin",
-	version: "1.0.0",
-
-	middlewares: ({ initURL, options }: PluginSetupContext) => {
-		if (!options.debugMode) {
-			return [];
-		}
-
-		return [
-			async ({ next }) => {
-				const startTime = Date.now();
-				const response = await next();
-
-				console.log(`${initURL} took ${Date.now() - startTime}ms`);
-
-				return response;
-			},
-		];
-	},
-});
-```
-
-### Defining Extra Options
-
-Use `extraOptionsHelper<T>()` with `definePlugin` to add request options to a `callApi` instance that uses the plugin. If its hooks or setup need to read those values, use `definePluginWithContext<T>()` and put their types in the context.
-
-Here's a plugin that adds an `apiVersion` option to automatically set the API version header:
-
-```ts twoslash title="plugins.ts"
+```ts twoslash title="api.ts"
 import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
 import { definePluginWithContext } from "@zayne-labs/callapi/utils";
 
-type ApiVersionOptions = { apiVersion?: "v1" | "v2" | "v3" };
-
 type ApiVersionContext = GetCallApiContext<{
-	InferredExtraOptions: ApiVersionOptions;
-	Meta: { requestId?: string };
+	InferredExtraOptions: { apiVersion?: "v1" | "v2" };
 }>;
 
 const apiVersionPlugin = definePluginWithContext<ApiVersionContext>()({
-	id: "api-version-plugin",
-	name: "API Version Plugin",
-	description: "Adds API version header to requests",
-	version: "1.0.0",
+	id: "api-version",
+	name: "API Version",
 
 	hooks: {
-		onRequest: (ctx) => {
-			const version = ctx.options.apiVersion ?? "v1";
-
-			console.log("API Version:", version);
-			console.log("Request ID:", ctx.options.meta?.requestId);
+		onRequest: ({ options, request }) => {
+			request.headers["X-API-Version"] = options.apiVersion ?? "v1";
 		},
 	},
-
-	setup: (ctx) => {
-		const version = ctx.options.apiVersion ?? "v1";
-
-		return {
-			request: {
-				...ctx.request,
-				headers: { ...ctx.request.headers, "X-API-Version": version },
-			},
-		};
-	},
 });
 
-const callBackendApi = createFetchClient({
+const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
 	plugins: [apiVersionPlugin],
-	apiVersion: "v2", // Default for all requests
+	apiVersion: "v2",
 });
 
-// Use default v2
-const { data: users } = await callBackendApi("/users");
+// Sends v2, from the client
+await callApi("/users");
 
-// Override to v3 for this request
-const { data: posts } = await callBackendApi("/posts", {
-	apiVersion: "v3",
-	meta: { requestId: "posts-request" },
-});
-
-const oneOffApi = createFetchClient();
-await oneOffApi("/reports", {
-	plugins: [apiVersionPlugin],
-	apiVersion: "v3",
-	meta: { requestId: "report-request" },
-});
+// Sends v1, from the request
+await callApi("/users", { apiVersion: "v1" });
 ```
 
-The context lets the plugin read `apiVersion` and `requestId` in its callbacks. A `callApi` instance using the plugin accepts both values too.
+To type `meta` as well, add a `Meta` field next to `InferredExtraOptions`.
 
-If plugin callbacks don't need the custom types, use `definePlugin` with the helpers directly:
+If the plugin adds options but never reads them itself, you can use `definePlugin` with these helpers instead:
 
-```ts twoslash
+```ts twoslash title="plugins.ts"
 import { definePlugin, extraOptionsHelper, metaHelper } from "@zayne-labs/callapi/utils";
 
 const auditPlugin = definePlugin({
 	id: "audit",
 	name: "Audit",
 	extraOptionsDef: extraOptionsHelper<{ auditLabel?: string }>(),
-	metaDef: metaHelper<{ audit?: { actor: string } }>(),
+	metaDef: metaHelper<{ actor?: string }>(),
 });
 ```
 
-Use these helpers when the plugin doesn't need to read the values itself. They add the types to calls made through a `callApi` instance using the plugin, but don't type its hooks or setup. If a tag and context define the same field, CallApi combines their types.
+## Order
 
-Install a plugin in `createFetchClient` to use it on every call. Pass it in a call's `plugins` option to use it only there, as `oneOffApi` does above.
+Plugins run in the order you list them. Here's what happens with `plugins: [a, b]`:
 
-## Example: Metrics Plugin
+```text title="Order"
+a: setup
+b: setup
+a: onRequest
+b: onRequest
+your onRequest
+  your middlewares
+    a: middlewares
+    b: middlewares
+      (request is sent)
+```
 
-Here's a complete example of a plugin that tracks API metrics:
+So plugin hooks run before yours, while plugin middlewares run after yours. That gives your own code the last word on the options, and the first look at the request.
 
-```ts title="plugins.ts"
-import { definePlugin } from "@zayne-labs/callapi/utils";
+If a plugin's middleware returns a response without calling `next()`, the middlewares listed after it don't run, and the request isn't sent. The other plugins' hooks still run with that response. So list a plugin that can skip requests, such as [cache](/docs/plugins/cache), after any whose middleware must always run.
 
-declare module "@zayne-labs/callapi" {
-	interface Register {
-		meta: {
-			startTime: number;
-		};
-	}
-}
+## Changing Plugins for One Request
 
-const metricsPlugin = definePlugin({
-	id: "metrics",
-	name: "Metrics Plugin",
-	description: "Tracks API response times and success rates",
+Plugins on the base config run for every request. A request can set its own `plugins` to change that:
 
-	setup: ({ initURL, options }) => {
-		console.info(`Starting request to ${initURL}`);
+| On the request                                                  | What runs                              |
+| --------------------------------------------------------------- | -------------------------------------- |
+| Nothing                                                         | The base plugins                       |
+| `plugins: [requestPlugin]`                                      | Only `requestPlugin`                   |
+| `plugins: ({ basePlugins }) => [...basePlugins, requestPlugin]` | The base plugins, then `requestPlugin` |
+| `plugins: []`                                                   | None                                   |
 
-		const startTime = performance.now();
+An array **replaces** the base plugins. To keep them, pass a function:
 
-		return {
-			options: {
-				...options,
-				meta: { startTime },
-			},
-		};
-	},
-
-	hooks: {
-		onSuccess: ({ options }) => {
-			const startTime = options.meta?.startTime ?? 0;
-			const duration = performance.now() - startTime;
-
-			console.info(`Request completed in ${duration}ms`);
-		},
-
-		onError: ({ error, options }) => {
-			const startTime = options.meta?.startTime ?? 0;
-			const duration = performance.now() - startTime;
-
-			console.error(`Request failed after ${duration}ms:`, error);
-		},
-	},
+```ts title="api.ts"
+const { data } = await callApi("/users", {
+	plugins: ({ basePlugins }) => [...basePlugins, timingPlugin],
 });
 ```
 

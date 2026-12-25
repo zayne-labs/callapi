@@ -1,4 +1,5 @@
 import type { RequestContext } from "./hooks";
+import { toStreamableRequest } from "./stream";
 import type { CallApiContext, InferExtraOptionsFromTag } from "./types/callapi-context";
 import type { DefaultCallApiContext } from "./types/default-types";
 import type { Awaitable, UnionToIntersection, UnmaskType } from "./types/type-helpers";
@@ -11,7 +12,7 @@ export type NextOptions = {
 	/**
 	 * Fetch implementation to use for this request, instead of `customFetchImpl` or the global fetch.
 	 *
-	 * If several middlewares set one, the outermost wins.
+	 * If several middlewares set one, the first one listed wins.
 	 */
 	fetch?: FetchImpl;
 	/**
@@ -70,22 +71,6 @@ export interface MiddlewareOptions<
 	middlewares?: Array<Middleware<TCallApiContext>>;
 }
 
-const mergeInit = (init: RequestInit | undefined, changes: RequestInit | undefined) => {
-	if (!changes) {
-		return init;
-	}
-
-	// == `init` is a Request when `onRequestStream` is used, and spreading a Request copies nothing
-	if (init instanceof Request) {
-		return new Request(init, changes);
-	}
-
-	return {
-		...init,
-		...changes,
-	};
-};
-
 export const composeMiddlewares = (context: {
 	fetchImpl: FetchImpl;
 	middlewares: Middleware[];
@@ -108,7 +93,13 @@ export const composeMiddlewares = (context: {
 		if (!currentMiddleware) {
 			const resolvedFetchImpl = fetchOverride ?? fetchImpl;
 
-			return resolvedFetchImpl(input, init);
+			// == Built last, so middlewares get the original body, and each `next()` call sends a new stream
+			const responsePromise = resolvedFetchImpl(
+				input,
+				toStreamableRequest({ ...requestContext, init })
+			);
+
+			return responsePromise;
 		}
 
 		const next: MiddlewareContext["next"] = async (nextOptions = {}) => {
@@ -116,12 +107,17 @@ export const composeMiddlewares = (context: {
 				// == The first one set wins, so a request's middleware can override a plugin's fetch
 				fetchOverride: fetchOverride ?? nextOptions.fetch,
 				index: index + 1,
-				init: mergeInit(init, nextOptions.init),
+				init: nextOptions.init ? { ...init, ...nextOptions.init } : init,
 				input: nextOptions.input ?? input,
 			});
 		};
 
-		return currentMiddleware({ ...requestContext, init, input, next });
+		return currentMiddleware({
+			...requestContext,
+			init,
+			input,
+			next,
+		});
 	};
 
 	const resolvedFetchImpl: FetchImpl = (input, init) => runMiddleware({ index: 0, init, input });

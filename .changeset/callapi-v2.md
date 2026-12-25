@@ -8,6 +8,7 @@ CallApi v2: simpler middlewares, and requests can change what they inherit from 
 
 - 💥 `fetchMiddleware` is now `middlewares`, an array of functions that call `next()`
 - 🔀 An array of `middlewares` on a request replaces the base ones. Pass a function to keep them
+- ↕️ Plugin middlewares run in the order the plugins are listed, instead of last to first
 - 🔂 Listing the same middleware twice now runs it twice
 - 🔥 Function base configs and `skipAutoMergeFor` are gone. Use a plugin's `setup` instead
 - 🕳️ Responses without a body give `data: null` instead of a `SyntaxError`

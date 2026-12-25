@@ -125,7 +125,7 @@ const callApi = createFetchClient({
 
 <Callout type="warning">
 	In v1, a request's middleware was added to the base one. In v2, an array on a request **replaces** the
-	base middlewares. To keep them, pass a function: `middlewares: ({ baseMiddlewares }) => [mine,
+	base middlewares. To keep them, pass a function: `middlewares: ({ baseMiddlewares }) => [requestMiddleware,
 	...baseMiddlewares]`.
 </Callout>
 
@@ -175,5 +175,6 @@ See [Plugins](/docs/plugins) for more on `setup`.
 - **SVG and XHTML responses:** without a `responseType`, these now give you text. In v1 they gave a `Blob`. Set `responseType: "blob"` if you want that back.
 - **`toFormData`:** `undefined` values are now left out. In v1 they were sent as the text `"undefined"`. `null` is still sent as `"null"`.
 - **Duplicate requests:** the default `dedupeKey` now only looks at what's sent. Requests that differ only in options like `timeout` or `meta` now count as duplicates, and different file uploads to the same URL no longer cancel each other. Set your own `dedupeKey` if you need the old behavior.
+- **Plugin middleware order:** plugin middlewares now run in the order the plugins are listed. In v1 the last plugin ran first.
 - **Repeated middlewares:** listing the same function twice now runs it twice. In v1 it ran once.
 - **Types:** `Middlewares` and `FetchMiddlewareContext` are gone. Use `Middleware` and `MiddlewareContext`. `InstanceContext` is gone too.

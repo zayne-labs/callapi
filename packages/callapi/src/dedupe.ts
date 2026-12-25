@@ -1,6 +1,6 @@
 import { extraOptionDefaults } from "./constants/defaults";
 import type { RequestContext } from "./hooks";
-import { toStreamableRequest, toStreamableResponse } from "./stream";
+import { toStreamableResponse } from "./stream";
 import type { AnyString, Awaitable, UnmaskType } from "./types/type-helpers";
 import { waitFor } from "./utils/common";
 import { isFunction } from "./utils/guards";
@@ -195,7 +195,7 @@ export const createDedupeManager = async (context: DedupeContext) => {
 				prevRequestInfo.responsePromise
 			:	fetchApi(
 					localOptions.fullURL as NonNullable<typeof localOptions.fullURL>,
-					toStreamableRequest(streamContext)
+					localRequest as RequestInit
 				);
 
 		$RequestInfoCache?.set({ controller: newFetchController, responsePromise });

@@ -219,31 +219,31 @@ const createTrackedStream = (streamOptions: {
 	);
 };
 
-type ToStreamableRequestContext = RequestContext;
+type ToStreamableRequestContext = RequestContext & {
+	init: RequestInit | undefined;
+};
 
-export const toStreamableRequest = (context: ToStreamableRequestContext): Request | RequestInit => {
-	const { baseConfig, config, options, request } = context;
+export const toStreamableRequest = (context: ToStreamableRequestContext): RequestInit | undefined => {
+	const { baseConfig, config, init, options, request } = context;
 
-	if (!options.onRequestStream || !request.body) {
-		return request as RequestInit;
+	if (!options.onRequestStream || !init?.body) {
+		return init;
 	}
 
 	const requestInstance = new Request(
 		options.fullURL as NonNullable<typeof options.fullURL>,
-		{ ...request, duplex: "half" } as RequestInit
+		{ ...init, duplex: "half" } as RequestInit
 	);
 
 	const contentLength = requestInstance.headers.get("content-length");
 
 	const initialTotalBytes =
-		contentLength ?
-			Math.max(0, Number(contentLength) || 0)
-		:	estimateBodySize(config.body ?? request.body);
+		contentLength ? Math.max(0, Number(contentLength) || 0) : estimateBodySize(init.body);
 
 	const streamBody = requestInstance.body;
 
 	if (!streamBody) {
-		return requestInstance;
+		return init;
 	}
 
 	const requestStreamContext = {
@@ -262,11 +262,13 @@ export const toStreamableRequest = (context: ToStreamableRequestContext): Reques
 		streamBody,
 	});
 
-	return new Request(requestInstance, {
+	return {
+		...init,
 		body: trackedStream,
 		duplex: "half",
-		method: requestInstance.method,
-	} as RequestInit);
+		// == These include the `Content-Type` boundary generated for FormData bodies
+		headers: requestInstance.headers,
+	} as RequestInit;
 };
 
 type StreamableResponseContext = RequestContext & {

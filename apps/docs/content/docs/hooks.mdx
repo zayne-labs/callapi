@@ -217,14 +217,30 @@ const callApi = createFetchClient({
 });
 ```
 
-## Order and Overriding
+## Order
 
-Plugin hooks come first, then hooks from the base config, then hooks from the request.
+Which hooks run depends on how the request goes:
 
-What happens when the base config and a request set the same hook depends on the **base** one:
+| What happens                                 | Hooks that run                                                                   |
+| -------------------------------------------- | -------------------------------------------------------------------------------- |
+| It succeeds                                  | `onRequest` → `onRequestReady` → `onSuccess` and `onResponse`                    |
+| The server returns an error status           | `onRequest` → `onRequestReady` → `onResponse`, `onResponseError` and `onError`   |
+| The response doesn't match its schema        | `onRequest` → `onRequestReady` → `onResponse`, `onValidationError` and `onError` |
+| There's no response, such as a network error | `onRequest` → `onRequestReady` → `onRequestError` and `onError`                  |
+| The request doesn't match its schema         | `onRequest` → `onValidationError` and `onError`. The request is never sent       |
 
-- **A function:** the request's hook replaces it.
-- **An array:** the request's hook is added to the end.
+If the request is retried, `onRetry` runs next, and then everything starts again from `onRequest`. This means `onError` runs for every failed attempt, even if a later one succeeds.
+
+## Combining Hooks
+
+The same hook can be set in several places. Plugin hooks come first, then hooks from the base config, then hooks from the request.
+
+A request's hook normally **replaces** the one from the base config. To keep both, put the base one in an array:
+
+| Base config             | Request                  | What runs                      |
+| ----------------------- | ------------------------ | ------------------------------ |
+| `onRequest: baseHook`   | `onRequest: requestHook` | Only `requestHook`             |
+| `onRequest: [baseHook]` | `onRequest: requestHook` | `baseHook`, then `requestHook` |
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -264,35 +280,34 @@ const callApi = createFetchClient({
 
 ## Manual Refetching
 
-The error-related hooks all receive an `options` object that contains a `refetch` function.
-
-This allows you to manually trigger a retry of the original request directly from an error hook. It's particularly useful for recovery flows like authentication token refreshes.
+Call `options.refetch()` in a hook to send the request again. It's meant for errors you can fix first, such as an expired session:
 
 ```ts title="api.ts"
-const client = createFetchClient({
-	onResponseError: async ({ response, options }) => {
-		if (response.status === 401) {
-			// Refresh session logic
-			const newToken = await refreshToken();
+const callApi = createFetchClient({
+	auth: () => localStorage.getItem("token"),
 
-			localStorage.setItem("token", newToken);
+	onResponseError: async ({ options, response }) => {
+		if (response.status !== 401) return;
 
-			// Retry request with new token
-			options.refetch();
-		}
+		const newToken = await refreshToken();
+
+		localStorage.setItem("token", newToken);
+
+		options.refetch();
 	},
 });
 ```
 
-For a detailed walkthrough on using `refetch()` for token refreshing, see the [Authorization guide](/docs/authorization#refreshing-tokens).
+The request runs again once the hook has finished, and the call resolves with the new result. If the hook throws, the refetch is canceled.
 
 <Callout type="warning">
-	To prevent infinite loops, manual refetches are limited by the `refetchAttempts` option (defaults to
-	`1`). Once the limit is reached, `refetch()` does nothing, and the request resolves with its error as
-	usual.
+	A request can only be refetched once by default, so it can't loop forever. After that, `refetch()` does
+	nothing, and you get the error as usual. Change the limit with `refetchAttempts`.
 </Callout>
 
-`refetch()` returns an object that tells you what will happen:
+### Knowing if it will run again
+
+`refetch()` returns an object that tells you what will happen, so you can do something else once the limit is reached:
 
 | Property       | Description                                                                  |
 | -------------- | ---------------------------------------------------------------------------- |
@@ -317,9 +332,11 @@ const client = createFetchClient({
 });
 ```
 
-The request only runs again after the hook finishes, so you can call `refetch()` first and refresh the session afterwards. If the hook throws, the refetch is canceled.
+This calls `refetch()` first and refreshes the session afterwards. That works because the request waits for the hook to finish.
 
-Raise the limit for a client or a single request with `refetchAttempts`, or for one `refetch()` call with `maxAttempts`, which takes priority when set:
+### Changing the limit
+
+Set `refetchAttempts` on a client or a request. To change it for a single `refetch()` call, pass `maxAttempts`, which wins when both are set:
 
 ```ts title="api.ts"
 const client = createFetchClient({
