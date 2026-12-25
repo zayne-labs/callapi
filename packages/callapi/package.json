@@ -5,7 +5,7 @@
 	"description": "A lightweight wrapper over fetch with quality of life improvements like built-in request cancellation, retries, interceptors and more",
 	"author": "Ryan Zayne",
 	"license": "MIT",
-	"homepage": "https://zayne-labs-callapi.vercel.app",
+	"homepage": "https://callapi.zaynelabs.name.ng",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/zayne-labs/callapi.git",

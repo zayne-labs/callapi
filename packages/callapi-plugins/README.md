@@ -207,7 +207,7 @@ await api("/users", {
 
 ## Plugin Development
 
-Want to create your own plugin? Check out the [plugin development guide](https://zayne-labs-callapi.vercel.app/docs/plugins) in the main CallApi documentation.
+Want to create your own plugin? Check out the [plugin development guide](https://callapi.zaynelabs.name.ng/docs/plugins) in the main CallApi documentation.
 
 Basic plugin structure:
 
@@ -239,13 +239,13 @@ const myPlugin = definePlugin({
 
 For detailed documentation and examples, visit:
 
-- [CallApi Documentation](https://zayne-labs-callapi.vercel.app)
-- [Plugin Guide](https://zayne-labs-callapi.vercel.app/docs/plugins)
-- [Logger Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/logger)
-- [Auth Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/auth)
-- [Notify Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/notify)
-- [Cache Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/cache)
-- [Upload Progress Plugin Docs](https://zayne-labs-callapi.vercel.app/docs/plugins/upload-progress)
+- [CallApi Documentation](https://callapi.zaynelabs.name.ng)
+- [Plugin Guide](https://callapi.zaynelabs.name.ng/docs/plugins)
+- [Logger Plugin Docs](https://callapi.zaynelabs.name.ng/docs/plugins/logger)
+- [Auth Plugin Docs](https://callapi.zaynelabs.name.ng/docs/plugins/auth)
+- [Notify Plugin Docs](https://callapi.zaynelabs.name.ng/docs/plugins/notify)
+- [Cache Plugin Docs](https://callapi.zaynelabs.name.ng/docs/plugins/cache)
+- [Upload Progress Plugin Docs](https://callapi.zaynelabs.name.ng/docs/plugins/upload-progress)
 
 ## Contributing
 

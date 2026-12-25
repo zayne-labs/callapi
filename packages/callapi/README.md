@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://zayne-labs-callapi.vercel.app"><b>Documentation</b></a> ·
-  <a href="https://zayne-labs-callapi.vercel.app/docs/getting-started"><b>Getting Started</b></a> ·
+  <a href="https://callapi.zaynelabs.name.ng"><b>Documentation</b></a> ·
+  <a href="https://callapi.zaynelabs.name.ng/docs/getting-started"><b>Getting Started</b></a> ·
   <a href="https://github.com/zayne-labs/callapi/tree/main/packages/callapi-plugins"><b>Plugins</b></a>
 </p>
 
@@ -148,7 +148,7 @@ const api = createFetchClient({
 
 ### Plugins
 
-Extend functionality with setup, hooks, and middleware. There are [official plugins](https://zayne-labs-callapi.vercel.app/docs/plugins) for auth, caching, notifications, logging and upload progress, or you can write your own:
+Extend functionality with setup, hooks, and middleware. There are [official plugins](https://callapi.zaynelabs.name.ng/docs/plugins) for auth, caching, notifications, logging and upload progress, or you can write your own:
 
 ```ts
 import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
@@ -195,7 +195,7 @@ const api = createFetchClient({
 
 And so much more
 
-See the [full documentation](https://zayne-labs-callapi.vercel.app/docs) for the full list of features.
+See the [full documentation](https://callapi.zaynelabs.name.ng/docs) for the full list of features.
 
 ## Installation
 
@@ -234,7 +234,7 @@ const api = createFetchClient({
 - **Fast** - Built on native Web APIs
 - **Works everywhere** - Browsers, Node 18+, Deno, Bun, Cloudflare Workers
 
-Coming from axios, ky or ofetch? See [how CallApi compares](https://zayne-labs-callapi.vercel.app/docs/comparisons).
+Coming from axios, ky or ofetch? See [how CallApi compares](https://callapi.zaynelabs.name.ng/docs/comparisons).
 
 ## License
 
