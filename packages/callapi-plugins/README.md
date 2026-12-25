@@ -133,7 +133,7 @@ notifyPlugin({
 
 ### Cache Plugin
 
-Caches successful text and JSON `GET` responses, with stale-while-revalidate and a pluggable store.
+Caches successful text and JSON `GET` responses, with stale-while-revalidate and a pluggable store. It can also serve the last cached response when a request fails.
 
 ```js
 import { cachePlugin, createLocalStorageCacheStore } from "@zayne-labs/callapi-plugins/cache";
@@ -141,6 +141,7 @@ import { cachePlugin, createLocalStorageCacheStore } from "@zayne-labs/callapi-p
 cachePlugin({
 	maxAge: 60_000,
 	policy: "stale-while-revalidate", // "cache-first" | "no-cache" | "no-store"
+	staleIfError: true, // off by default
 	store: createLocalStorageCacheStore(), // in memory by default
 });
 ```

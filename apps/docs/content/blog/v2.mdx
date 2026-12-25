@@ -55,7 +55,7 @@ The plugins package used to contain only the logger. It now has four more:
 
 - [Auth](/docs/plugins/auth): attaches the token, and refreshes the session after a `401`
 - [Notify](/docs/plugins/notify): shows errors and successes through your toast library
-- [Cache](/docs/plugins/cache): caches responses, with support for serving stale data while refreshing
+- [Cache](/docs/plugins/cache): caches responses, and can serve the last one while refreshing or when the server is down
 - [Upload Progress](/docs/plugins/upload-progress): tracks upload progress in every browser
 
 Each one has its own import path, so you only load the ones you use.
@@ -64,6 +64,7 @@ Each one has its own import path, so you only load the ones you use.
 
 - **Stream progress:** `onRequestStream` and `onResponseStream` events now include `speed` and `remainingTime`. See [Stream Events](/docs/hooks#stream-events).
 - **Refetching:** `refetch()` returns an object with `willRefetch`, `refetchCount` and `maxAttempts`, so a hook can tell whether the request will run again. See [Manual Refetching](/docs/hooks#manual-refetching).
+- **Retry delays:** from v2.1, a `retryDelay` function gets the response and the error, so it can follow a `Retry-After` header. See [Waiting between retries](/docs/timeout-and-retries#waiting-between-retries).
 - **Recursive schemas:** a schema that refers to itself no longer makes every request fail.
 - **Aborted requests:** the error keeps your own abort message. The message about duplicate requests only appears when dedupe canceled the request.
 - **Debug mode:** `debugMode` now controls every message CallApi logs, and each one names the request it is about. Relative URLs only log a warning on the server, where they fail. See [Debug Mode](/docs/advanced-options#debug-mode).
@@ -162,6 +163,27 @@ const toastDefaultsPlugin = definePluginWithContext<ToastContext>()({
 ```
 
 See [Plugins](/docs/plugins) for more on `setup`.
+
+### Retries
+
+From v2.1, setting `retryAttempts` only retries requests that are safe to send again:
+
+|                                   | v1                           | v2.1                                                                                        |
+| --------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| Methods retried by default        | `GET` and `POST`             | `GET`                                                                                       |
+| Error statuses retried by default | All of them, including `404` | `408`, `409`, `425`, `429`, `500`, `502`, `503` and `504`                                   |
+| `retryDelay` function             | `(attemptCount) => ...`      | `({ retryAttemptCount }) => ...`, with the same context as [`onRetry`](/docs/hooks#onretry) |
+
+To keep the v1 defaults, set them on your base config:
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	retryAttempts: 2,
+	retryMethods: ["GET", "POST"],
+	retryStatusCodes: [], // Retries every error status
+});
+```
 
 ### Other changes
 
