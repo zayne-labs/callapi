@@ -30,11 +30,9 @@ import type {
 	ThrowOnErrorForErrorData,
 } from "./conditional-types";
 import type {
-	DefaultBaseMiddlewareArray,
 	DefaultCallApiContext,
 	DefaultDataType,
 	DefaultMetaObject,
-	DefaultMiddlewareArray,
 	DefaultPluginArray,
 	DefaultThrowOnError,
 } from "./default-types";
@@ -419,7 +417,6 @@ export type BaseCallApiExtraOptions<
 	TBaseResponseType extends ResponseTypeType = ResponseTypeType,
 	TBaseMeta extends DefaultMetaObject = DefaultMetaObject,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
-	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
 	TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig = BaseCallApiSchemaAndConfig,
 > = MiddlewareOptions<NoInferUnMasked<TBaseCallApiContext>>
 	& SharedExtraOptions<
@@ -436,11 +433,6 @@ export type BaseCallApiExtraOptions<
 		 * A request that sets its own `meta` replaces this one entirely.
 		 */
 		meta?: TBaseMeta;
-
-		/**
-		 * Base middlewares, applied to every request made with this client.
-		 */
-		middlewares?: TBaseMiddlewareArray;
 
 		/**
 		 * Array of base CallApi plugins to extend library functionality.
@@ -502,8 +494,8 @@ export type InferExtendPluginContext<TBasePluginArray extends CallApiPlugin[]> =
 	basePlugins: TBasePluginArray;
 };
 
-export type InferExtendMiddlewareContext<TBaseMiddlewareArray extends unknown[]> = {
-	baseMiddlewares: Middleware[] & TBaseMiddlewareArray;
+export type InferExtendMiddlewareContext<TCallApiContext extends CallApiContext> = {
+	baseMiddlewares: Array<Middleware<TCallApiContext>>;
 };
 
 export type CallApiExtraOptions<
@@ -515,8 +507,6 @@ export type CallApiExtraOptions<
 	TResponseType extends ResponseTypeType = ResponseTypeType,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
 	TPluginArray extends CallApiPlugin[] = DefaultPluginArray,
-	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
-	TMiddlewareArray extends unknown[] = DefaultMiddlewareArray,
 	TBaseSchemaRoutes extends BaseCallApiSchemaRoutes = BaseCallApiSchemaRoutes,
 	TSchema extends CallApiSchema = CallApiSchema,
 	TBaseSchemaConfig extends CallApiSchemaConfig = CallApiSchemaConfig,
@@ -559,8 +549,10 @@ export type CallApiExtraOptions<
 		 * ```
 		 */
 		middlewares?:
-			| TMiddlewareArray
-			| ((context: InferExtendMiddlewareContext<TBaseMiddlewareArray>) => TMiddlewareArray);
+			| Array<Middleware<NoInferUnMasked<TCallApiContext>>>
+			| ((
+					context: InferExtendMiddlewareContext<NoInferUnMasked<TCallApiContext>>
+			  ) => Array<Middleware<NoInferUnMasked<TCallApiContext>>>);
 
 		/**
 		 * Array of instance-specific CallApi plugins or a function to configure plugins.
@@ -608,7 +600,6 @@ export type BaseCallApiConfig<
 	TBaseMeta extends DefaultMetaObject = DefaultMetaObject,
 	TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig = BaseCallApiSchemaAndConfig,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
-	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
 > = BaseCallApiExtraOptions<
 	TBaseCallApiContext,
 	TBaseData,
@@ -618,7 +609,6 @@ export type BaseCallApiConfig<
 	TBaseResponseType,
 	TBaseMeta,
 	TBasePluginArray,
-	TBaseMiddlewareArray,
 	TBaseSchemaAndConfig
 >
 	& CallApiRequestOptions;
@@ -639,8 +629,6 @@ export type CallApiConfig<
 	TBody extends InferSchemaOutput<TSchema["body"], Body> = InferSchemaOutput<TSchema["body"], Body>,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
 	TPluginArray extends CallApiPlugin[] = DefaultPluginArray,
-	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
-	TMiddlewareArray extends unknown[] = DefaultMiddlewareArray,
 > = CallApiExtraOptions<
 	TCallApiContext,
 	TData,
@@ -650,8 +638,6 @@ export type CallApiConfig<
 	TResponseType,
 	TBasePluginArray,
 	TPluginArray,
-	TBaseMiddlewareArray,
-	TMiddlewareArray,
 	TBaseSchemaRoutes,
 	TSchema,
 	TBaseSchemaConfig,
@@ -678,8 +664,6 @@ export type CallApiParameters<
 	TBody extends InferSchemaOutput<TSchema["body"], Body> = InferSchemaOutput<TSchema["body"], Body>,
 	TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
 	TPluginArray extends CallApiPlugin[] = DefaultPluginArray,
-	TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
-	TMiddlewareArray extends unknown[] = DefaultMiddlewareArray,
 	TComputedRequiredOptions = InferRequestOptions<TSchema, TInitURL, TBody>
 		& InferRequiredExtraOptions<TSchema, TBaseSchemaRoutes, TCurrentRouteSchemaKey, TCallApiContext>,
 	TComputedConfig = CallApiConfig<
@@ -697,9 +681,7 @@ export type CallApiParameters<
 		TCurrentRouteSchemaKey,
 		TBody,
 		TBasePluginArray,
-		TPluginArray,
-		TBaseMiddlewareArray,
-		TMiddlewareArray
+		TPluginArray
 	>,
 > =
 	NonNullableUnknown extends TComputedRequiredOptions ? [initURL: TInitURL, config?: TComputedConfig]

@@ -35,10 +35,8 @@ import type {
 	ThrowOnErrorBoolean,
 } from "./types/conditional-types";
 import type {
-	DefaultBaseMiddlewareArray,
 	DefaultCallApiContext,
 	DefaultMetaObject,
-	DefaultMiddlewareArray,
 	DefaultPluginArray,
 	DefaultThrowOnError,
 } from "./types/default-types";
@@ -95,7 +93,6 @@ export const createFetchClientWithContext = <
 		TBaseResponseType extends ResponseTypeType = ResponseTypeType,
 		const TBaseSchemaAndConfig extends BaseCallApiSchemaAndConfig = BaseCallApiSchemaAndConfig,
 		const TBasePluginArray extends CallApiPlugin[] = DefaultPluginArray,
-		const TBaseMiddlewareArray extends unknown[] = DefaultBaseMiddlewareArray,
 		TBaseMeta extends DefaultMetaObject = DefaultMetaObject,
 		TComputedBaseSchemaConfig extends CallApiSchemaConfig = GetBaseSchemaConfig<TBaseSchemaAndConfig>,
 		TComputedBaseSchemaRoutes extends BaseCallApiSchemaRoutes =
@@ -106,8 +103,7 @@ export const createFetchClientWithContext = <
 			TBaseErrorData,
 			TBaseResultMode,
 			TBaseMeta,
-			TBasePluginArray,
-			TBaseMiddlewareArray
+			TBasePluginArray
 		>,
 	>(
 		initBaseConfig: BaseCallApiConfig<
@@ -119,8 +115,7 @@ export const createFetchClientWithContext = <
 			TBaseResponseType,
 			TBaseMeta,
 			TBaseSchemaAndConfig,
-			TBasePluginArray,
-			TBaseMiddlewareArray
+			TBasePluginArray
 		> = {} as never
 	) => {
 		const $LocalRequestInfoCache: RequestInfoCache = new Map();
@@ -145,8 +140,6 @@ export const createFetchClientWithContext = <
 			>,
 			TBody extends InferSchemaOutput<TSchema["body"], Body> = InferSchemaOutput<TSchema["body"], Body>,
 			const TPluginArray extends CallApiPlugin[] = TBasePluginArray,
-			const TMiddlewareArray extends DefaultMiddlewareArray<TComputedBaseCallApiContext> =
-				DefaultMiddlewareArray<TComputedBaseCallApiContext>,
 			TComputedData = InferSchemaOutput<TSchema["data"], GetResponseType<TData, TResponseType>>,
 			TComputedErrorData = InferSchemaOutput<
 				TSchema["errorData"],
@@ -158,8 +151,7 @@ export const createFetchClientWithContext = <
 				TComputedErrorData,
 				TResultMode,
 				TSchema,
-				TPluginArray,
-				TBaseMiddlewareArray | TMiddlewareArray
+				TPluginArray
 			>,
 			TComputedResult = CallApiResult<TComputedData, TComputedErrorData, TResultMode, TThrowOnError>,
 		>(
@@ -178,9 +170,7 @@ export const createFetchClientWithContext = <
 				TCurrentRouteSchemaKey,
 				TBody,
 				TBasePluginArray,
-				TPluginArray,
-				TBaseMiddlewareArray,
-				TMiddlewareArray
+				TPluginArray
 			>
 		): Promise<TComputedResult> => {
 			const [fetchOptions, extraOptions] = splitConfig<CallApiExtraOptions>(initConfig);

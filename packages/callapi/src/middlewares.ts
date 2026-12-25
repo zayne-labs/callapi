@@ -1,8 +1,8 @@
 import type { RequestContext } from "./hooks";
 import { toStreamableRequest } from "./stream";
-import type { CallApiContext, InferExtraOptionsFromTag } from "./types/callapi-context";
+import type { CallApiContext } from "./types/callapi-context";
 import type { DefaultCallApiContext } from "./types/default-types";
-import type { Awaitable, UnionToIntersection, UnmaskType } from "./types/type-helpers";
+import type { Awaitable, UnmaskType } from "./types/type-helpers";
 
 type FetchInput = UnmaskType<string | Request | URL>;
 
@@ -38,14 +38,6 @@ export type MiddlewareContext<TCallApiContext extends CallApiContext = DefaultCa
 export type Middleware<TCallApiContext extends CallApiContext = DefaultCallApiContext> = (
 	context: MiddlewareContext<TCallApiContext>
 ) => Awaitable<Response>;
-
-type InferMiddlewareExtraOptions<TMiddleware> =
-	TMiddleware extends unknown ? InferExtraOptionsFromTag<TMiddleware> : never;
-
-export type InferMiddlewareArrayExtraOptions<TMiddlewareArray extends readonly unknown[]> =
-	UnionToIntersection<
-		TMiddlewareArray extends unknown ? InferMiddlewareExtraOptions<TMiddlewareArray[number]> : never
-	>;
 
 export interface MiddlewareOptions<
 	TCallApiContext extends NoInfer<CallApiContext> = DefaultCallApiContext,

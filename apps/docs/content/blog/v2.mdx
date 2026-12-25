@@ -49,10 +49,6 @@ await callApi("/users", {
 await callApi("/health", { middlewares: [] });
 ```
 
-## Middlewares with their own options
-
-A middleware can now add a typed option to your client. Define it with `defineMiddlewareWithContext`, and the option is available wherever the middleware is used. See [Adding Options](/docs/middlewares#adding-options).
-
 ## New plugins
 
 The plugins package used to contain only the logger. It now has four more:

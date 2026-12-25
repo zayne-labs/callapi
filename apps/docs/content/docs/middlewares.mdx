@@ -253,36 +253,7 @@ Middlewares from plugins still run in every case. To leave those out, change the
 
 ## Adding Options
 
-A middleware can add its own option to your client. Describe the option in a type, then define the middleware with `defineMiddlewareWithContext`:
-
-```ts twoslash title="api.ts"
-import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
-import { defineMiddlewareWithContext } from "@zayne-labs/callapi/utils";
-
-type TimingContext = GetCallApiContext<{
-	InferredExtraOptions: { onTiming?: (duration: number) => void };
-}>;
-
-const timingMiddleware = defineMiddlewareWithContext<TimingContext>()(async (ctx) => {
-	const startTime = performance.now();
-	const response = await ctx.next();
-
-	ctx.options.onTiming?.(performance.now() - startTime);
-
-	return response;
-});
-
-const callApi = createFetchClient({
-	baseURL: "https://api.example.com",
-	middlewares: [timingMiddleware],
-});
-
-await callApi("/users", {
-	onTiming: (duration) => console.log(`Took ${duration.toFixed(2)}ms`),
-});
-```
-
-If you also need hooks or setup code, write a [plugin](/docs/plugins#middleware). Plugins take the same `middlewares` array.
+To let requests configure a middleware, such as with an `onTiming` option, put it in a [plugin](/docs/plugins#adding-options). Plugins take the same `middlewares` array and can add typed options to your client.
 
 ## What a Middleware Receives
 

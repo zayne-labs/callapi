@@ -1,29 +1,31 @@
 import { expect, expectTypeOf, test } from "vitest";
 import { createFetchClient, type GetCallApiContext } from "../../src";
-import { defineMiddlewareWithContext, definePlugin, extraOptionsHelper } from "../../src/utils/external";
+import { defineMiddleware, definePluginWithContext } from "../../src/utils/external";
 import { createFetchMock, createMockResponse } from "../test-setup/fetch-mock";
 
 type TenantContext = GetCallApiContext<{ InferredExtraOptions: { tenant?: string } }>;
 
-const tenantMiddleware = defineMiddlewareWithContext<TenantContext>()((ctx) => {
-	expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
+const tenantPlugin = definePluginWithContext<TenantContext>()({
+	id: "tenant",
+	middlewares: [
+		(ctx) => {
+			expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
 
-	return ctx.next({ init: { headers: { "X-Tenant": ctx.options.tenant ?? "none" } } });
+			return ctx.next({ init: { headers: { "X-Tenant": ctx.options.tenant ?? "none" } } });
+		},
+	],
+	name: "Tenant",
 });
 
-const tracePlugin = definePlugin({
-	extraOptionsDef: extraOptionsHelper<{ trace?: number }>(),
-	id: "trace",
-	name: "Trace",
-});
+const passThrough = defineMiddleware((ctx) => ctx.next());
 
-test("Middleware types - defined options are accepted on the client and its requests", async () => {
+test("Middleware types - a plugin's middleware can read the plugin's options", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockImplementation(() => Promise.resolve(createMockResponse({})));
 
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		middlewares: [tenantMiddleware],
+		plugins: [tenantPlugin],
 		tenant: "base",
 	});
 
@@ -37,71 +39,47 @@ test("Middleware types - defined options are accepted on the client and its requ
 	expect(sentHeaders.slice(0, 2)).toEqual([{ "X-Tenant": "base" }, { "X-Tenant": "request" }]);
 });
 
-test("Middleware types - inline middleware sees plugin options", () => {
-	createFetchClient({
-		middlewares: [
-			tenantMiddleware,
-			(ctx) => {
-				expectTypeOf(ctx.options.trace).toEqualTypeOf<number | undefined>();
-
-				return ctx.next();
-			},
-		],
-		plugins: [tracePlugin],
-	});
-});
-
-test("Middleware types - a single request can add options with its own middleware", async () => {
+test("Middleware types - inline middlewares see plugin options", async () => {
 	using mockFetch = createFetchMock();
 	mockFetch.mockImplementation(() => Promise.resolve(createMockResponse({})));
 
-	const regionMiddleware = defineMiddlewareWithContext<
-		GetCallApiContext<{ InferredExtraOptions: { region?: "eu" | "us" } }>
-	>()((ctx) => ctx.next());
-
 	const client = createFetchClient({
 		baseURL: "https://api.example.com",
-		middlewares: [tenantMiddleware],
-		plugins: [tracePlugin],
-	});
-
-	await client("/a", { middlewares: [regionMiddleware], region: "eu", tenant: "a", trace: 1 });
-	// @ts-expect-error -- region must be "eu" or "us"
-	await client("/a", { middlewares: [regionMiddleware], region: "asia" });
-	// @ts-expect-error -- region needs its middleware
-	await client("/a", { region: "eu" });
-
-	await client("/a", {
 		middlewares: [
+			passThrough,
 			(ctx) => {
 				expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
-				expectTypeOf(ctx.options.trace).toEqualTypeOf<number | undefined>();
 
 				return ctx.next();
 			},
 		],
+		plugins: [tenantPlugin],
 	});
 
 	await client("/a", {
-		middlewares: ({ baseMiddlewares }) => [regionMiddleware, ...baseMiddlewares],
-		region: "us",
-		tenant: "a",
+		middlewares: [
+			passThrough,
+			(ctx) => {
+				expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
+
+				return ctx.next();
+			},
+		],
 	});
 
 	await client("/a", {
 		middlewares: ({ baseMiddlewares }) => [
 			(ctx) => {
 				expectTypeOf(ctx.options.tenant).toEqualTypeOf<string | undefined>();
-				expectTypeOf(ctx.options.trace).toEqualTypeOf<number | undefined>();
 
 				return ctx.next();
 			},
-			...baseMiddlewares,
+			...baseMiddlewares.filter((middleware) => middleware !== passThrough),
 		],
 	});
 
 	// @ts-expect-error -- the function must return middlewares
 	await client("/a", { middlewares: () => ["not a middleware"] }).catch(() => {});
 
-	expect(mockFetch).toHaveBeenCalledTimes(6);
+	expect(mockFetch).toHaveBeenCalledTimes(2);
 });

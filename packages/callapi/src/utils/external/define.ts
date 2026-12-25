@@ -55,11 +55,6 @@ export const definePluginWithContext = <
 export const definePlugin = <const TPlugin extends CallApiPlugin<NonNullableUnknown>>(plugin: TPlugin) =>
 	plugin as Writeable<TPlugin, "deep">;
 
-export const defineMiddlewareWithContext = <TCallApiContext extends CallApiContext>() => {
-	return (middleware: Middleware<TCallApiContext>) =>
-		middleware as ContextTag<Middleware<TCallApiContext>, TCallApiContext>;
-};
-
 export const defineMiddleware = <TCallApiContext extends CallApiContext = DefaultCallApiContext>(
 	middleware: Middleware<TCallApiContext>
 ) => middleware;
