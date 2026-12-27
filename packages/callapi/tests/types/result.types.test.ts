@@ -35,10 +35,6 @@ test("Result types - infer every result mode", () => {
 			resultMode: "onlyData",
 			throwOnError: true,
 		});
-	const onlyResponse = () =>
-		client<User, ApiError, "onlyResponse">("/users", {
-			resultMode: "onlyResponse",
-		});
 	const fetchApi = () =>
 		client<User, ApiError, "fetchApi">("/users", {
 			resultMode: "fetchApi",
@@ -52,7 +48,6 @@ test("Result types - infer every result mode", () => {
 	expectTypeOf(throwingResult).returns.toEqualTypeOf<Promise<CallApiResultSuccessVariant<User>>>();
 	expectTypeOf(nullableData).returns.toEqualTypeOf<Promise<User | null>>();
 	expectTypeOf(throwingData).returns.toEqualTypeOf<Promise<User>>();
-	expectTypeOf(onlyResponse).returns.toEqualTypeOf<Promise<Response | null>>();
 	expectTypeOf(fetchApi).returns.toEqualTypeOf<Promise<Response | null>>();
 	expectTypeOf(withoutResponse).returns.toEqualTypeOf<
 		Promise<CallApiResult<User, ApiError, "withoutResponse">>

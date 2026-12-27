@@ -324,13 +324,12 @@ export type SharedExtraOptions<
 		 *
 		- **"all"** (default): Returns `{ data, error, response }`. Standard lifecycle.
 		- **"onlyData"**: Returns only the data from the response.
-		- **"onlyResponse"**: Returns only the `Response` object.
-		- **"fetchApi"**: Also returns only the `Response` object, but also skips parsing of the response body internally and data/errorData schema validation.
+		- **"fetchApi"**: Returns only the `Response` object, unread, as `fetch` does. Skips parsing the response body and the data/errorData schema validation.
 		- **"withoutResponse"**: Returns `{ data, error }`. Standard lifecycle, but omits the `response` property.
 		 *
 		 *
 		 * **Note:**
-		 * By default, simplified modes (`"onlyData"`, `"onlyResponse"`, `"fetchApi"`) do not throw errors.
+		 * By default, simplified modes (`"onlyData"`, `"fetchApi"`) do not throw errors.
 		 *	Success/failure should be handled via hooks or by checking the return value (e.g., `if (data)` or `if (response?.ok)`).
 		 * To force an exception instead, set `throwOnError: true`.
 		 *

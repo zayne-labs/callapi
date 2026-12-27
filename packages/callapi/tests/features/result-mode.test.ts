@@ -34,20 +34,6 @@ test("ResultMode - resultMode 'onlyData' returns only data for success", async (
 	expect(result).toEqual(mockUser);
 });
 
-test("ResultMode - resultMode 'onlyResponse' returns only response for success", async () => {
-	using ignoredMockFetch = createFetchMock();
-	mockFetchSuccess(mockUser);
-
-	const result = await callTestApi("https://api.example.com/users/1", {
-		resultMode: "onlyResponse",
-		cloneResponse: true,
-	});
-
-	expect(result).toBeInstanceOf(Response);
-	const data = await result?.json();
-	expect(data).toEqual(mockUser);
-});
-
 test("ResultMode - resultMode 'fetchApi' returns raw response and skips internal parsing", async () => {
 	using mockFetch = createFetchMock();
 	const response = createMockResponse(mockUser);
@@ -154,18 +140,6 @@ test("ResultMode - resultMode 'onlyData' returns null for HTTP errors", async ()
 	});
 
 	expect(result).toBeNull();
-});
-
-test("ResultMode - resultMode 'onlyResponse' returns response for HTTP errors", async () => {
-	using ignoredMockFetch = createFetchMock();
-	mockFetchError(mockHTTPError, { status: 404 });
-
-	const result = await callTestApi("https://api.example.com/users/999", {
-		resultMode: "onlyResponse",
-	});
-
-	expect(result).toBeInstanceOf(Response);
-	expect(result?.status).toBe(404);
 });
 
 test("ResultMode - resultMode 'fetchApi' returns raw response for HTTP errors", async () => {

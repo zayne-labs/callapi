@@ -175,7 +175,6 @@ export type ResultModeMap<
 	all: TComputedResult;
 	fetchApi: TComputedResult["response"];
 	onlyData: TComputedResult["data"];
-	onlyResponse: TComputedResult["response"];
 	withoutResponse: Prettify<DistributiveOmit<TComputedResult, "response">>;
 }>;
 
@@ -220,7 +219,6 @@ const getResultModeMap = (details: ResultModeMap["all"]): LazyResultModeMap => {
 		all: () => details,
 		fetchApi: () => details.response,
 		onlyData: () => details.data,
-		onlyResponse: () => details.response,
 		withoutResponse: () => omitKeys(details, ["response"]),
 	};
 };
@@ -299,5 +297,8 @@ export const resolveErrorResult = (error: unknown, infoOptions: ErrorInfoOptions
 
 	const errorResult = resultModeMap[resultMode ?? "all"]() as never;
 
-	return { errorDetails, errorResult };
+	return {
+		errorDetails,
+		errorResult,
+	};
 };
