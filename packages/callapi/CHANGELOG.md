@@ -1,5 +1,11 @@
 # @zayne-labs/callapi
 
+## 2.2.0
+
+### Minor Changes
+
+- b3efb60: 🔥 Removed the `onlyResponse` result mode, since CallApi had already read the body of the `Response` it returned, so `.json()` failed. Use `resultMode: "fetchApi"`, which returns the `Response` unread
+
 ## 2.1.1
 
 ### Patch Changes
