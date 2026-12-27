@@ -245,15 +245,17 @@ test("Retry Filtering - respects allowed retry methods", async () => {
 		{ data: { error: "Server error" }, status: 500 },
 		{ data: { success: true }, status: 200 },
 	]);
-	await client("/test", { method: "GET" });
+	const getPromise = client("/test", { method: "GET" });
 	await vi.runAllTimersAsync();
+	await getPromise;
 	expectFetchCallCount(2);
 
 	// Test disallowed method (POST)
 	resetFetchMock();
 	mockFetchSequence([{ data: { error: "Server error" }, status: 500 }]);
-	const result = await client("/test", { method: "POST" });
+	const postPromise = client("/test", { method: "POST" });
 	await vi.runAllTimersAsync();
+	const result = await postPromise;
 	expect(result.error).toBeDefined();
 	expectFetchCallCount(1);
 

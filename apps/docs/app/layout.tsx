@@ -28,7 +28,7 @@ function RootLayout({ children }: LayoutProps<"/">) {
 			suppressHydrationWarning={true}
 		>
 			<head>
-				<meta name="google-site-verification" content="rmU6PC2zhbh7_EYy2zvXm9NMmsxfpQvCcdzEKlryYKs" />
+				<meta name="google-site-verification" content="kvTV54ReMMSfUYSzY9UcwMw9JeOOtb1i1O02LSQ0zpU" />
 				<StructuredData variant="website" />
 				<StructuredData variant="organization" />
 			</head>
