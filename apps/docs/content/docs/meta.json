@@ -10,6 +10,7 @@
 		"migration-guide",
 
 		"---Features---",
+		"validation",
 		"url-helpers",
 		"authorization",
 		"request-dedupe",
@@ -17,7 +18,6 @@
 		"request-and-response-helpers",
 
 		"---Advanced---",
-		"validation",
 		"hooks",
 		"middlewares",
 		"advanced-options",

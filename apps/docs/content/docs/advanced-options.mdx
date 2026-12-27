@@ -1,13 +1,13 @@
 ---
 title: Advanced Options
-description: Advanced configuration options for fine-tuned control
+description: Options for when the defaults don't fit, such as reading a response twice, replacing fetch, or changing how bodies are sent
 ---
 
-This page covers advanced CallApi configuration options for specialized use cases and fine-tuned control over request/response handling.
+Most apps never need these. Use them when a default doesn't fit: reading a response more than once, replacing fetch, passing options fetch doesn't know, changing how bodies are sent and responses are read, or controlling debug messages.
 
 ## Response Cloning
 
-Enable `cloneResponse` to read the response multiple times in different places (e.g., in hooks and main code).
+Enable `cloneResponse` to read the response multiple times in different places (for example, in a hook and in your own code).
 
 ```ts title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";

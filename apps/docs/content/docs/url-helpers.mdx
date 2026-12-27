@@ -1,6 +1,6 @@
 ---
 title: URL helpers
-description: Learn about various convenient ways to build request URLs in CallApi
+description: Set a base URL, fill in URL params, add a query string, and set the method in the URL
 ---
 
 ## Base URL
@@ -89,51 +89,30 @@ keys already in the URL.
 
 ## Method Prefixes
 
-CallApi provides a convenient way to specify HTTP methods directly in the URL using the `@method/` prefix. This allows you to:
-
-- Write more concise API calls by embedding the HTTP method in the URL
-- Make your code more readable by keeping the HTTP method close to the endpoint
-
-### Usage
+You can put the method at the start of the URL, instead of passing `method`. The prefix has to come first, before the path:
 
 ```ts title="api.ts"
-import { callApi } from "@zayne-labs/callapi";
+import { createFetchClient } from "@zayne-labs/callapi";
 
-// Using method prefix
-const result = await callApi("@delete/users/123");
+const callBackendApi = createFetchClient({ baseURL: "https://api.example.com" });
 
-// Equivalent to:
-const result2 = await callApi("users/123", {
-	method: "DELETE",
-});
+await callBackendApi("@delete/users/123");
+
+// == Same as
+await callBackendApi("/users/123", { method: "DELETE" });
 ```
 
-### How It Works
+| Prefix     | Method   |
+| ---------- | -------- |
+| `@get/`    | `GET`    |
+| `@post/`   | `POST`   |
+| `@put/`    | `PUT`    |
+| `@patch/`  | `PATCH`  |
+| `@delete/` | `DELETE` |
 
-When you prefix a URL with `@method/` (e.g., `@get/users`):
+Only these five are turned into a method and removed from the URL. Anything else stays in the URL as it is: `@head/users` is sent to `/@head/users`, with the default `GET` method. The same goes for a prefix without its slash, such as `@getusers`.
 
-1. The method (e.g., `get`, `post`, `put`, etc.) is extracted from the URL
-2. The extracted method is automatically set as the request method
-3. The remaining part of the URL is used as the endpoint
-
-### Supported Methods
-
-CallApi supports the following HTTP methods via URL prefixes:
-
-- `@get/` → GET requests
-- `@post/` → POST requests
-- `@put/` → PUT requests
-- `@delete/` → DELETE requests
-- `@patch/` → PATCH requests
-
-Any other method prefix (like `@head/`, `@options/`, `@trace/`) will be ignored and the URL will fall back to the default GET method.
-
-<Callout type="warn">
-- Always include a forward slash after the method prefix (e.g., `@get/` not `@get`)
-
-- If both a method prefix and explicit `method` option are provided, the explicit method will be used
-
-</Callout>
+If you pass both a prefix and `method`, `method` wins.
 
 ## Types
 

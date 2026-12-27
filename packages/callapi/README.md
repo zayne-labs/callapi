@@ -14,7 +14,7 @@
  </p>
 
 <p align="center">
-  <b>An advanced fetch library that solves real problems.</b>
+  <b>A type-safe fetch wrapper. Describe your API once, and every call is typed, validated and returns its errors.</b>
 </p>
 
 <p align="center">
@@ -27,70 +27,43 @@
 
 ## Why CallApi?
 
-Fetch is too basic for real apps. You end up writing the same boilerplate: error handling, retries, deduplication, response parsing etc. CallApi handles all of that and practically more.
+With plain fetch, every app ends up writing the same code for errors, retries, duplicate requests and response parsing. CallApi does all of that, and still takes the same URL and options as fetch.
 
-**Fetch-style API. ~7KB. All kinds of convenience features. Zero dependencies.**
+**About 7KB. Zero dependencies. Works in browsers, Node 18+, Deno, Bun and Cloudflare Workers.**
+
+## Installation
+
+```bash
+npm install @zayne-labs/callapi
+```
 
 ```js
-import { callApi } from "@zayne-labs/callapi";
+import { callApi, createFetchClient } from "@zayne-labs/callapi";
 
-const { data, error } = await callApi("/api/users");
+// One-off request
+const { data, error } = await callApi("https://api.example.com/users");
+
+// A client with shared settings
+const callMainApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	retryAttempts: 2,
+	timeout: 10_000,
+});
+```
+
+Or from a CDN:
+
+```html
+<script type="module">
+	import { callApi } from "https://esm.run/@zayne-labs/callapi@latest";
+</script>
 ```
 
 ## Features
 
-### Request Deduplication
-
-User spam-clicks a button? Handled. No race conditions.
-
-```js
-const req1 = callApi("/api/user");
-const req2 = callApi("/api/user"); // Cancels req1 (can be configured to share its response instead)
-```
-
-### Smart Response Parsing
-
-Looks at Content-Type and parses accordingly.
-
-```js
-const { data } = await callApi("/api/data"); // JSON? Parsed.
-```
-
-### Error Handling
-
-Errors are returned, not thrown, so every failure is handled in one place.
-
-```js
-import { isHTTPError, isValidationError } from "@zayne-labs/callapi/utils";
-
-const { data, error } = await callApi("/api/users");
-
-if (isHTTPError(error)) {
-	console.log(error.errorData); // The API's error response body
-}
-
-if (isValidationError(error)) {
-	console.log(error.errorData); // The schema validation issues
-}
-```
-
-Prefer try/catch? Set `throwOnError: true`.
-
-### Retries
-
-Supports exponential backoff and custom retry conditions.
-
-```js
-await callApi("/api/data", {
-	retryAttempts: 3,
-	retryStrategy: "exponential",
-	retryStatusCodes: [429, 500, 502, 503],
-});
-```
-
 ### Schema Validation
 
-TypeScript-first types with runtime validation.
+Describe each route once. Every call to it is typed, and its response is checked at runtime. Works with Zod, Valibot, ArkType and any other [Standard Schema](https://standardschema.dev) library.
 
 ```ts
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -118,9 +91,57 @@ if (!error) {
 }
 ```
 
+### Request Deduplication
+
+A user clicks a button five times? Only one request is sent, so an older response can't overwrite a newer one.
+
+```js
+const req1 = callApi("/api/user");
+const req2 = callApi("/api/user"); // Cancels req1 (can be configured to share its response instead)
+```
+
+### Smart Response Parsing
+
+Reads the `Content-Type` header and parses the body to match.
+
+```js
+const { data } = await callApi("/api/data"); // JSON? Parsed.
+```
+
+### Error Handling
+
+Errors are returned, not thrown, so you never need `try/catch` to find out what went wrong.
+
+```js
+import { isHTTPError, isValidationError } from "@zayne-labs/callapi/utils";
+
+const { data, error } = await callApi("/api/users");
+
+if (isHTTPError(error)) {
+	console.log(error.errorData); // The API's error response body
+}
+
+if (isValidationError(error)) {
+	console.log(error.errorData); // The schema validation issues
+}
+```
+
+Prefer try/catch? Set `throwOnError: true`.
+
+### Retries
+
+Only `GET` requests and temporary errors, such as `429` or `503`, are retried by default.
+
+```js
+await callApi("/api/data", {
+	retryAttempts: 3,
+	retryStrategy: "exponential",
+});
+```
+
 ### URL Helpers
 
-Dynamic params, query strings, and method prefixes.
+Fill in URL params, add a query string, or set the method in the URL.
 
 ```js
 await callApi("/users/:id", { params: { id: 123 } });
@@ -130,7 +151,7 @@ await callApi("@delete/users/123");
 
 ### Hooks
 
-Hook into CallApi's lifecycle at any point.
+Run code at each stage of a request.
 
 ```js
 const api = createFetchClient({
@@ -148,7 +169,7 @@ const api = createFetchClient({
 
 ### Plugins
 
-Extend functionality with setup, hooks, and middleware. There are [official plugins](https://callapi.zaynelabs.name.ng/docs/plugins) for auth, caching, notifications, logging and upload progress, or you can write your own:
+Package setup, hooks and middlewares to reuse across clients. There are [official plugins](https://callapi.zaynelabs.name.ng/docs/plugins) for auth, caching, notifications, logging and upload progress, or you can write your own:
 
 ```ts
 import { createFetchClient, type GetCallApiContext } from "@zayne-labs/callapi";
@@ -193,46 +214,7 @@ const api = createFetchClient({
 });
 ```
 
-And so much more
-
-See the [full documentation](https://callapi.zaynelabs.name.ng/docs) for the full list of features.
-
-## Installation
-
-```bash
-npm install @zayne-labs/callapi
-```
-
-```js
-import { callApi, createFetchClient } from "@zayne-labs/callapi";
-
-// Simple
-const { data } = await callApi("/api/users");
-
-// Configured
-const api = createFetchClient({
-	baseURL: "https://api.example.com",
-	retryAttempts: 2,
-	timeout: 10000,
-	onError: ({ error }) => trackError(error),
-});
-```
-
-### CDN
-
-```html
-<script type="module">
-	import { callApi } from "https://esm.run/@zayne-labs/callapi@latest";
-</script>
-```
-
-## What makes it worth considering?
-
-- **TypeScript-first** - Full inference everywhere
-- **Familiar API** - If you know fetch, you know CallApi
-- **Actually small** - Zero dependencies and ~7KB (minified + brotli)
-- **Fast** - Built on native Web APIs
-- **Works everywhere** - Browsers, Node 18+, Deno, Bun, Cloudflare Workers
+See the [documentation](https://callapi.zaynelabs.name.ng/docs) for everything else, including middlewares, timeouts, streaming progress and result modes.
 
 Coming from axios, ky or ofetch? See [how CallApi compares](https://callapi.zaynelabs.name.ng/docs/comparisons).
 

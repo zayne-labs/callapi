@@ -1,6 +1,6 @@
 ---
 title: Getting Started
-description: How to get started with CallApi
+description: Install CallApi, make your first request, and set up a client for your app
 icon: CirclePlay
 ---
 
@@ -20,7 +20,7 @@ Or via CDN:
 
 ## Quick Start
 
-To get started with callApi, simply import the function and make your first request:
+Import `callApi` and make a request:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -29,73 +29,61 @@ type Todo = {
 	completed: boolean;
 	id: number;
 	title: string;
-	userId: string;
+	userId: number;
 };
 
-// @annotate: Hover over the data or error object to see the type
+// @annotate: Hover over data or error to see their types
 const { data, error, response } = await callApi<Todo>("https://jsonplaceholder.typicode.com/todos/1");
 ```
 
-As shown in the example, callApi returns a result object containing:
+Every call returns an object with:
 
-- `data`: The response data
-- `error`: An error object containing info about any error that occurred during the lifecycle of the request
-- `response`: The Response object from the underlying fetch API
+- `data`: the parsed response body, or `null` if the request failed
+- `error`: what went wrong, or `null` if it succeeded. See [Error Handling](/docs/error-handling)
+- `response`: the `Response` from fetch, or `null` if there was none, such as after a network error
 
-You can specify the data type and error type via TypeScript generics, or using a [Validation Schema](/docs/getting-started#request-and-response-validation) to validate and infer the types automatically.
+A type like `<Todo>` only tells TypeScript what to expect. To also check the data when it arrives, pass a [schema](/docs/validation) instead, and the type comes from it:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
 import { z } from "zod";
 
-type Todo = {
-	completed: boolean;
-	id: number;
-	title: string;
-	userId: string;
-};
-
-// Via TypeScript generics
-const { data, error, response } = await callApi<Todo>("https://jsonplaceholder.typicode.com/todos/1");
-
-// Via Validation Schemas (automatic type inference)
-const dataSchema = z.object({
-	userId: z.string(),
+const todoSchema = z.object({
+	completed: z.boolean(),
 	id: z.number(),
 	title: z.string(),
-	completed: z.boolean(),
+	userId: z.number(),
 });
 
-const { data: validatedData } = await callApi("https://jsonplaceholder.typicode.com/todos/1", {
-	schema: { data: dataSchema },
+// @annotate: Hover over data to see the type from the schema
+const { data } = await callApi("https://jsonplaceholder.typicode.com/todos/1", {
+	schema: { data: todoSchema },
 });
-
-// @annotate: Hover over any of the properties to see the type
 ```
 
-The result object format can also be customized using the [`resultMode`](/docs/request-and-response-helpers#result-modes) option.
+To get the data without the rest of the object, set [`resultMode`](/docs/request-and-response-helpers#result-modes) to `"onlyData"`:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
 import { z } from "zod";
 
-const dataSchema = z.object({
-	userId: z.string(),
+const todoSchema = z.object({
+	completed: z.boolean(),
 	id: z.number(),
 	title: z.string(),
-	completed: z.boolean(),
+	userId: z.number(),
 });
 
-// @annotate: Hover over the data to see the type
-const data = await callApi("https://jsonplaceholder.typicode.com/todos/1", {
-	schema: { data: dataSchema },
+// @annotate: Hover over todo to see the type. It's null if the request failed
+const todo = await callApi("https://jsonplaceholder.typicode.com/todos/1", {
 	resultMode: "onlyData",
+	schema: { data: todoSchema },
 });
 ```
 
 ## Creating a Configured Client
 
-Create a reusable client with base configuration using `createFetchClient`. Instance options override base defaults.
+For an app, create a client with `createFetchClient`. It holds the settings every request shares, such as the base URL. Options passed to a single request override them.
 
 ```ts twoslash title="callBackendApi.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -111,13 +99,13 @@ type Todo = {
 	completed: boolean;
 	id: number;
 	title: string;
-	userId: string;
+	userId: number;
 };
 
 const resultOne = await callBackendApi<Todo>("/todos/10");
 
 const resultTwo = await callBackendApi<Todo>("/todos/5", {
-	// Override timeout and retry attempts
+	// Overrides the client's settings for this request
 	retryAttempts: 2,
 	timeout: 5000,
 });
@@ -125,7 +113,7 @@ const resultTwo = await callBackendApi<Todo>("/todos/5", {
 
 ## Request and Response Validation
 
-CallApi supports runtime validation using the [Standard Schema specification](https://github.com/standard-schema/standard-schema), compatible with Zod, Valibot, ArkType, and more.
+Schemas work with any [Standard Schema](https://standardschema.dev) library, such as Zod, Valibot or ArkType. Besides `data`, you can check the error body the server sends back with `errorData`:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -149,21 +137,17 @@ const errorDataSchema = z.object({
 
 const { data, error } = await callApi("/todos/1", {
 	schema: {
-		data: dataSchema, // Validates successful response data
-		errorData: errorDataSchema, // Validate error response data from the server
+		data: dataSchema, // Checks the body of successful responses
+		errorData: errorDataSchema, // Checks the body of error responses
 	},
 });
 ```
 
-See the [Validation Guide](/docs/validation) for comprehensive details on validation strategies and best practices.
+See [Validation](/docs/validation) to check request bodies too, and to describe every route of an API in one schema.
 
 ## Throwing Errors
 
-You can throw errors instead of returning them by passing the `throwOnError` option.
-
-If you set the `throwOnError` option to `true`, the `callApi` function will throw the error.
-
-If set it to a function instead, it will be passed the error context object, and it should return a boolean indicating whether to throw the error or not.
+To throw errors instead of returning them, set `throwOnError: true`:
 
 ```ts twoslash title="callBackendApi.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -173,8 +157,20 @@ export const callBackendApi = createFetchClient({
 	throwOnError: true,
 });
 
-// @error: This will throw an error if the request fails or there is an error response
-const { data } = await callBackendApi<{ userId: number }>("https://jsonplaceholder.typicode.com/todos/1");
+// @annotate: Throws if the request fails or the server returns an error status
+const { data } = await callBackendApi<{ userId: number }>("/todos/1");
 ```
 
-Learn more about handling errors in the [Error Handling](/docs/error-handling) section.
+To decide for each error, pass a function. It gets the same context as the [`onError`](/docs/hooks) hook, and returns `true` to throw:
+
+```ts twoslash title="callBackendApi.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
+export const callBackendApi = createFetchClient({
+	baseURL: "https://jsonplaceholder.typicode.com",
+	// == Throw every error except a 404
+	throwOnError: ({ response }) => response?.status !== 404,
+});
+```
+
+See [Error Handling](/docs/error-handling) to find out which error you got.

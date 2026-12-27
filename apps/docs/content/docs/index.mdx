@@ -6,9 +6,9 @@ icon: BookOpenText
 
 ## What is CallApi?
 
-CallApi is a modern [Fetch API](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API) wrapper that adds essential features for real-world HTTP requests. If you know Fetch, you already know CallApi as it's a drop-in replacement with the same API, meaning you can use it anywhere Fetch works.
+CallApi is a wrapper around the [Fetch API](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API). It takes the same URL and options as `fetch`, so what you know about fetch still applies. On top of that, it adds what real apps end up writing themselves: retries, handling of duplicate requests, schema validation, typed routes, hooks and plugins.
 
-Built-in features include request deduplication, automatic retries, structured error handling, lifecycle hooks, schema validation, and a plugin system. Works everywhere: browsers, Node.js 18+, Deno, Bun, and edge workers.
+Instead of a `Response`, each call gives you `data` and `error`, so you can see what went wrong without `try/catch`. It works in browsers, Node.js 18+, Deno, Bun and edge workers.
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -19,14 +19,17 @@ const callApi = createFetchClient({
 	timeout: 10_000,
 });
 
-type User = { id: number; name: string };
+type User = {
+	id: number;
+	name: string;
+};
 
-const { data, error } = await callApi<User>("/users/:id", { params: { id: 1 } });
+const { data, error } = await callApi<User[]>("/users");
 
 if (error) {
 	console.error(error.message);
 } else {
-	console.log(data.name);
+	console.log(data[0].name);
 }
 ```
 
@@ -34,48 +37,58 @@ Upgrading from v1? See [what's new in v2](/blog/v2).
 
 ## Why CallApi?
 
-Most HTTP clients either lack critical features or ship with bloated bundles. CallApi addresses common pain points while staying lightweight:
-
-- **Modern standards**: Built on Fetch API, not legacy XMLHttpRequest
-- **Complete feature set**: Deduplication, retries, interceptors, validation—all included out of the box
-- **Intuitive API**: Simple, consistent interface without verbose configuration
-- **Full TypeScript support**: Automatic type inference from validation schemas
-- **Lightweight**: About 8KB minified and gzipped, with zero dependencies
-- **Extensible**: Hooks, middlewares and plugins, with [official plugins](/docs/plugins) for auth, caching, notifications, logging and upload progress
+- **One schema for your whole API**: describe each route once, and every call to it is typed and checked. See [Validation](/docs/validation).
+- **Errors you can't miss**: every call returns `error` next to `data`. Set `throwOnError` if you prefer `try/catch`.
+- **Built on fetch**: nothing new to learn for requests, and no `XMLHttpRequest`.
+- **Small**: about 8KB minified and gzipped, with no dependencies.
+- **Extensible**: hooks, middlewares and plugins, with [official plugins](/docs/plugins) for auth, caching, notifications, logging and upload progress.
 
 ## Features
 
-CallApi aims to be the most comprehensive as well as intuitive fetching library out there. It provides a wide range of features out of the box and still allows you to extend it with plugins. Here are some of the features:
-
 <Cards>
 	<Card
-    	title="Request Deduplication"
-    	description="Eliminates duplicate requests and by effect, race conditions."
-    />
-    <Card
-    	title="Interceptors/Hooks"
-    	description="Callback functions that allow running of side effects at various points within the request/response lifecycle."
-    />
-    <Card
-    	title="Smart Response Parser"
-    	description="Automatically detects and parses response types (JSON, text, binary) based on Content-Type headers."
-    />
-    <Card
-    	title="Content Type Detection"
-    	description="Automatically sets request Content-Type headers based on body type (JSON, form data, etc.)."
-    />
-    <Card
-    	title="Dynamic URL Parameters and Query Support"
-    	description="Convenient syntax for adding url parameters as well as query strings to the request url."
-    />
-    <Card title="Extensible" description="Plugins and hooks to extend the functionality." />
-    <Card
-    	title="Schema Validation"
-    	description="Allows you to validate the both request details and response data, both on the type level and at runtime."
-    />
-    <Card
-    	title="Retries"
-    	description="Advanced retry mechanisms with linear and exponential backoff strategies or custom retry conditions."
-    />
-
+		title="Schema Validation"
+		href="/docs/validation"
+		description="Check what you send and receive at runtime, and get types from the same schema."
+	/>
+	<Card
+		title="Request Deduplication"
+		href="/docs/request-dedupe"
+		description="Cancel or share duplicate requests, so an older response can't overwrite a newer one."
+	/>
+	<Card
+		title="Retries"
+		href="/docs/timeout-and-retries"
+		description="Try failed requests again, with a fixed or growing wait between attempts."
+	/>
+	<Card
+		title="Hooks"
+		href="/docs/hooks"
+		description="Run code at each stage of a request, such as before it's sent or when it fails."
+	/>
+	<Card
+		title="Middlewares"
+		href="/docs/middlewares"
+		description="Wrap the fetch call to change the request or the response, or to skip the network."
+	/>
+	<Card
+		title="Response Parsing"
+		href="/docs/request-and-response-helpers"
+		description="Reads the Content-Type header and parses JSON, text or binary data to match."
+	/>
+	<Card
+		title="Request Bodies"
+		href="/docs/request-and-response-helpers"
+		description="Sets the Content-Type header from what you send, such as JSON or form data."
+	/>
+	<Card
+		title="URL Helpers"
+		href="/docs/url-helpers"
+		description="Fill in URL params, add query strings, and set the method in the URL."
+	/>
+	<Card
+		title="Plugins"
+		href="/docs/plugins"
+		description="Package setup, hooks and middlewares, and reuse them across clients."
+	/>
 </Cards>

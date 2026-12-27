@@ -6,41 +6,44 @@
    <a href="https://www.npmjs.com/package/@zayne-labs/callapi-plugins"><img src="https://img.shields.io/npm/dm/@zayne-labs/callapi-plugins?style=flat&color=EFBA5F" alt="downloads per month"></a>
 </p>
 
-A collection of official plugins for [CallApi](https://github.com/zayne-labs/callapi) that extend its functionality with common patterns and utilities.
+Official plugins for [CallApi](https://github.com/zayne-labs/callapi): logging, auth with token refresh, toast notifications, caching and upload progress.
 
 ## Installation
 
 ```bash
-# npm
-npm install @zayne-labs/callapi-plugins
-
-# pnpm
-pnpm add @zayne-labs/callapi-plugins
+npm install @zayne-labs/callapi-plugins @zayne-labs/callapi @zayne-labs/toolkit-type-helpers
 ```
 
-**Note:** This package requires `@zayne-labs/callapi` and `@zayne-labs/toolkit-type-helpers` as peer dependencies. `consola` is only needed if you use the logger plugin.
+Add `consola` too if you use the logger plugin.
 
-Each plugin has its own entry point, so importing one never loads another plugin's code or dependencies:
+## Usage
+
+Each plugin has its own import path, so you only load the ones you use. Add them to a client with `plugins`:
 
 ```js
-import { callApi } from "@zayne-labs/callapi";
-import { authPlugin } from "@zayne-labs/callapi-plugins/auth";
+import { createFetchClient } from "@zayne-labs/callapi";
+import { cachePlugin } from "@zayne-labs/callapi-plugins/cache";
 import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
+
+const api = createFetchClient({
+	baseURL: "https://api.example.com",
+	plugins: [cachePlugin(), loggerPlugin({ enabled: process.env.NODE_ENV === "development" })],
+});
+```
+
+Plugins passed to a single request replace the client's plugins. To keep them, pass a function:
+
+```js
+await api("/users", {
+	plugins: ({ basePlugins }) => [...basePlugins, loggerPlugin({ mode: "verbose" })],
+});
 ```
 
 ## Available Plugins
 
 ### Logger Plugin
 
-Comprehensive HTTP request/response logging with beautiful console output, built on top of [consola](https://github.com/unjs/consola).
-
-**Features:**
-
-- Logs all HTTP requests and responses
-- Tracks errors and retries
-- Color-coded console output
-- Customizable logging options
-- Granular control over what gets logged
+Logs each request, response, error and retry to the console in color, using [consola](https://github.com/unjs/consola).
 
 ```js
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -79,7 +82,7 @@ loggerPlugin({
 
 ### Auth Plugin
 
-Attaches the auth token to each request, refreshes the session when a request fails with `401`, and refetches it with the new token. When the session can't be recovered, it calls `onAuthFailure` (e.g. to redirect to sign-in).
+Attaches the auth token to each request, refreshes the session when a request fails with `401`, and refetches it with the new token. When the session can't be recovered, it calls `onAuthFailure` (for example, to redirect to sign-in).
 
 ```js
 import { callApi } from "@zayne-labs/callapi";
@@ -176,64 +179,31 @@ await api("/reports", {
 });
 ```
 
-## Usage
-
-Import and use plugins with your CallApi instance:
-
-```js
-import { createFetchClient } from "@zayne-labs/callapi";
-import { loggerPlugin } from "@zayne-labs/callapi-plugins/logger";
-
-// Base configuration
-const api = createFetchClient({
-	baseURL: "https://api.example.com",
-	plugins: [
-		loggerPlugin({
-			enabled: process.env.NODE_ENV === "development",
-		}),
-	],
-});
-
-// Per-request plugins replace the base plugins for that call
-const { data } = await api("/users", {
-	plugins: [loggerPlugin({ mode: "verbose" })],
-});
-
-// To keep the base plugins, pass a function instead
-await api("/users", {
-	plugins: ({ basePlugins }) => [...basePlugins, myPlugin], // myPlugin: see Plugin Development below
-});
-```
-
 ## Plugin Development
 
-Want to create your own plugin? Check out the [plugin development guide](https://callapi.zaynelabs.name.ng/docs/plugins) in the main CallApi documentation.
-
-Basic plugin structure:
+A plugin can have `setup`, `hooks` and `middlewares`. This one logs how long each request takes:
 
 ```js
 import { definePlugin } from "@zayne-labs/callapi/utils";
 
-const myPlugin = definePlugin({
-	id: "my-plugin",
-	name: "My Plugin",
-	version: "1.0.0",
+const timingPlugin = definePlugin({
+	id: "timing",
+	name: "Timing",
 
-	setup: ({ request, options }) => {
-		// Modify request/options before sending
-		return { request, options };
-	},
+	middlewares: [
+		async (ctx) => {
+			const startTime = Date.now();
+			const response = await ctx.next();
 
-	hooks: {
-		onRequest: (ctx) => {
-			// Handle request lifecycle events
+			console.info(`${ctx.input} took ${Date.now() - startTime}ms`);
+
+			return response;
 		},
-		onSuccess: (ctx) => {
-			// Handle successful responses
-		},
-	},
+	],
 });
 ```
+
+See the [plugin guide](https://callapi.zaynelabs.name.ng/docs/plugins) for everything a plugin can do.
 
 ## Documentation
 

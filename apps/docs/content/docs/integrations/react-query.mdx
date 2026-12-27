@@ -1,19 +1,32 @@
 ---
 title: React Query
-description: Learn how to use CallApi with React Query
+description: Use CallApi as the query function in React Query
 ---
 
-This guide covers essential patterns and best practices for using CallApi with [React Query](https://tanstack.com/query/v5/docs/framework/react), combining CallApi's features with React Query's caching and synchronization capabilities.
+[React Query](https://tanstack.com/query/v5/docs/framework/react) expects a query function to return the data, and to throw when the request fails. CallApi returns `{ data, error, response }` by default instead, so set two options:
 
-## Quick Start
+- `throwOnError: true`, so failed requests throw
+- `resultMode: "onlyData"`, so the call returns only the data
 
-By default, CallApi returns errors as values in the result object instead of throwing them, which is great for explicit error handling. However, React Query expects query functions to either return data on success or throw an error on failure.
+## Setting Up a Client
 
-To make CallApi work seamlessly with React Query, configure it to throw errors and return only the data:
+Set both options once, on the client you use for queries:
 
-```ts title="api/todos.ts"
+```ts title="api/client.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
+export const callApiForQuery = createFetchClient({
+	baseURL: "https://api.example.com",
+	resultMode: "onlyData",
+	throwOnError: true,
+});
+```
+
+Then call it in `queryFn`:
+
+```ts title="hooks/useTodos.ts"
 import { useQuery } from "@tanstack/react-query";
-import { callApi } from "@zayne-labs/callapi";
+import { callApiForQuery } from "../api/client";
 
 type Todo = {
 	completed: boolean;
@@ -21,44 +34,6 @@ type Todo = {
 	title: string;
 };
 
-export const useTodos = () => {
-	return useQuery({
-		queryKey: ["todos"],
-		queryFn: () => {
-			return callApi<Todo[], false>("/todos", {
-				throwOnError: true,
-				resultMode: "onlyData",
-			});
-		},
-	});
-};
-```
-
-## Configuration Options
-
-Key options for React Query integration:
-
-- **`throwOnError: true`** - Makes CallApi throw errors instead of returning them
-- **`resultMode: "onlyData"`** - Returns just the data property, perfect for React Query
-
-<Callout type="info">
-	These settings ensure CallApi behaves exactly like React Query expects: throwing errors for failures and
-	returning clean data for successes.
-</Callout>
-
-## Centralized Configuration
-
-```ts title="api/client.ts"
-import { createFetchClient } from "@zayne-labs/callapi";
-
-export const callApiForQuery = createFetchClient({
-	baseURL: "https://api.example.com",
-	// Default to React Query compatible settings
-	throwOnError: true,
-	resultMode: "onlyData",
-});
-
-// Use the configured client in queries
 export const useTodos = () => {
 	return useQuery({
 		queryKey: ["todos"],
@@ -67,40 +42,36 @@ export const useTodos = () => {
 };
 ```
 
-## Data Inference via typescript
+## Typing the Data
 
-### Option 1: Schema Validation (Recommended)
+### With a Schema (Recommended)
 
-Using validation libraries like Zod provides both runtime safety and automatic type inference:
+A schema checks the data when it arrives, and gives you its type, so you don't write the type yourself:
 
 ```ts title="hooks/useTodos.ts"
 import { useQuery } from "@tanstack/react-query";
-import { callApi } from "@zayne-labs/callapi";
 import { z } from "zod";
+import { callApiForQuery } from "../api/client";
 
 const todosSchema = z.array(
 	z.object({
+		completed: z.boolean(),
 		id: z.number(),
 		title: z.string(),
-		completed: z.boolean(),
 	})
 );
 
 export const useTodos = () => {
 	return useQuery({
 		queryKey: ["todos"],
-		queryFn: () => {
-			return callApi("/todos", {
-				schema: { data: todosSchema },
-				throwOnError: true,
-				resultMode: "onlyData",
-			});
-		},
+		queryFn: () => callApiForQuery("/todos", { schema: { data: todosSchema } }),
 	});
 };
 ```
 
-### Option 2: Manual Type Specification
+### With a Type Argument
+
+On a client set up as above, `callApiForQuery<Todo[]>` is enough. If you use `callApi` and set both options on the call instead, pass `false` as a second type argument:
 
 ```ts title="hooks/useTodos.ts"
 import { useQuery } from "@tanstack/react-query";
@@ -116,14 +87,15 @@ export const useTodos = () => {
 	return useQuery({
 		queryKey: ["todos"],
 		queryFn: () => {
-			// Pass `false` as second generic to signal errors will be thrown allow callApi to return the expected type
-			// This is needed due to TypeScript limitations with partial generic inference
-			// See: https://github.com/microsoft/TypeScript/issues/26242
-			return callApi<Todo[], false>("@get/todos", {
-				throwOnError: true,
+			return callApi<Todo[], false>("https://api.example.com/todos", {
 				resultMode: "onlyData",
+				throwOnError: true,
 			});
 		},
 	});
 };
 ```
+
+The second type argument is the type of the error data. `false` tells TypeScript that the call throws its errors, so the result is just the data.
+
+It's needed because once you pass one type argument, TypeScript stops reading the others from your options, so it can't see `throwOnError` and `resultMode`. See [TypeScript issue #26242](https://github.com/microsoft/TypeScript/issues/26242).

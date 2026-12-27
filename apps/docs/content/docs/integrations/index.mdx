@@ -1,49 +1,41 @@
 ---
 title: Integrations
-description: Learn how to use CallApi with various libraries and frameworks
+description: Use CallApi with data fetching libraries such as React Query and SWR
 ---
 
-CallApi works seamlessly with any library that expects a Promise-based HTTP client, since it's built on the native Fetch API.
+CallApi works with any library that takes a function returning a promise, such as React Query or SWR.
 
-<Callout type="info">
-	Choose an integration guide from the sidebar to learn more about specific details and best practices.
-</Callout>
+Most of these libraries expect that function to return the data, and to throw when the request fails. CallApi returns `{ data, error, response }` by default instead, so set two options on the client you use with them:
 
-## Common Integration Pattern
-
-Most integrations follow this pattern:
-
-1. Create a CallApi instance with your base configuration
-2. Use the instance in your data fetching hooks or functions
-3. Handle errors using CallApi's error handling utilities
-
-Example:
-
-```tsx title="example.ts"
+```tsx title="users.tsx"
+import { useQuery } from "@tanstack/react-query";
 import { createFetchClient } from "@zayne-labs/callapi";
-import { isHTTPErrorInstance } from "@zayne-labs/callapi/utils";
+import useSWR from "swr";
+
+type User = { id: number; name: string };
 
 const callMainApi = createFetchClient({
 	baseURL: "https://api.example.com",
-	resultMode: "onlyData", // Return just data, not { data, error, response }
-	throwOnError: true, // Libraries like React Query expect thrown errors
+	resultMode: "onlyData", // Return only the data
+	throwOnError: true, // Throw errors, as these libraries expect
 });
 
-export default function App() {
-	// React Query
-	const queryResult = useQuery({
+export function UserName({ userId }: { userId: number }) {
+	const { data: user } = useQuery({
 		queryKey: ["user", userId],
-		queryFn: () => callMainApi(`/users/${userId}`),
+		queryFn: () => callMainApi<User>(`/users/${userId}`),
 	});
 
-	// SWR
-	const swrResult = useSWR(`/users/${userId}`, () => callMainApi(`/users/${userId}`));
+	return <p>{user?.name}</p>;
+}
 
-	return (
-		<div>
-			<p>{queryResult.data.name}</p>
-			<p>{swrResult.data.name}</p>
-		</div>
-	);
+export function UserNameWithSWR({ userId }: { userId: number }) {
+	const { data: user } = useSWR(`/users/${userId}`, (url: string) => callMainApi<User>(url));
+
+	return <p>{user?.name}</p>;
 }
 ```
+
+`data` is `undefined` until the first response arrives, hence the `?.`.
+
+For more on React Query, see [React Query](/docs/integrations/react-query).

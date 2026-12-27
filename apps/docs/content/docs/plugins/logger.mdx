@@ -1,16 +1,9 @@
 ---
 title: Logger
-description: Comprehensive HTTP request/response logging with beautiful console output
+description: Log each request, response, error and retry to the console
 ---
 
-The logger plugin provides detailed, structured logging for all HTTP request/response lifecycle events. Built on [consola](https://github.com/unjs/consola).
-
-## Features
-
-- Logs all HTTP requests and responses
-- Tracks errors and retries
-- Color-coded console output
-- Customizable logging options
+The logger plugin logs each request, response, error and retry to the console in color, using [consola](https://github.com/unjs/consola).
 
 ## Installation
 
@@ -41,14 +34,26 @@ const callMainApi = createFetchClient({
 
 ### `enabled`
 
-Type: `boolean | { onError?: boolean; onRequest?: boolean; onRequestError?: boolean; onResponse?: boolean; onResponseError?: boolean; onRetry?: boolean; onSuccess?: boolean; onValidationError?: boolean; }`
+Type: `boolean | object`
 Default: `true`
 
-Toggle logging on/off. Can be a boolean for all logging, or an object for granular control over specific events.
-`onResponse` enables both successful response and response error logs.
+Turns logging on or off. Pass an object to choose which events are logged:
+
+| Key                 | Logs                                                     |
+| ------------------- | -------------------------------------------------------- |
+| `onRequest`         | Each request as it's sent                                |
+| `onSuccess`         | Successful responses                                     |
+| `onResponseError`   | Error statuses, such as `404` or `500`                   |
+| `onResponse`        | Both successful responses and error statuses             |
+| `onRequestError`    | Requests that got no response, such as network errors    |
+| `onValidationError` | Requests or responses that don't match their schema      |
+| `onRetry`           | Each retry, with its attempt number                      |
+| `onError`           | Every kind of error, unless a more specific key says not |
+
+A specific key wins over a general one: with `{ onError: true, onValidationError: false }`, every error is logged except validation errors.
 
 ```ts
-// Simple boolean toggle
+// == Log everything, but only in development
 export const client1 = createFetchClient({
 	plugins: [
 		loggerPlugin({
@@ -57,29 +62,14 @@ export const client1 = createFetchClient({
 	],
 });
 
-// Granular control
+// == Choose the events
 export const client2 = createFetchClient({
 	plugins: [
 		loggerPlugin({
 			enabled: {
 				onRequest: true,
 				onSuccess: true,
-				onError: true, // Enable all error logging by default
-				onValidationError: false, // Disable validation error logging specifically
-			},
-		}),
-	],
-});
-
-// Alternative: Enable only specific error types
-export const client3 = createFetchClient({
-	plugins: [
-		loggerPlugin({
-			enabled: {
-				onRequest: true,
-				onSuccess: true,
-				onRequestError: true, // Only network/request errors
-				onResponseError: false, // Disable HTTP error logging
+				onError: true,
 				onValidationError: false,
 			},
 		}),
@@ -92,7 +82,7 @@ export const client3 = createFetchClient({
 Type: `ConsoleLikeObject`
 Default: A pre-configured `consola` instance
 
-Provide a custom console-like object implementing this interface:
+Where logs go. Pass any object with these methods:
 
 ```ts
 interface ConsoleLikeObject {
@@ -126,10 +116,10 @@ export const client = createFetchClient({
 Type: `"basic" | "verbose"`
 Default: `"basic"`
 
-Controls the verbosity of logging output:
+How much each log shows:
 
-- **`"basic"`**: Standard logging with essential information
-- **`"verbose"`**: Detailed debugging with full payloads, error data, and additional context
+- **`"basic"`**: a short line for each event
+- **`"verbose"`**: also logs full payloads, error data and extra context
 
 ```ts
 export const client = createFetchClient({
@@ -151,14 +141,3 @@ const client = createFetchClient({
 	],
 });
 ```
-
-## Logged Events
-
-The logger plugin logs these events:
-
-- **Request Started**: When a request is initiated
-- **Request Error**: When a request fails to be sent
-- **Response Error**: When a response has an error status
-- **Retry**: When a request is being retried (with attempt count)
-- **Success**: When a request completes successfully
-- **Validation Error**: When request/response validation fails (via schema validation)
