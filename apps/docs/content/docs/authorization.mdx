@@ -17,35 +17,23 @@ const callApi = createFetchClient({
 await callApi("/users");
 ```
 
-## Tokens That Change
-
-If the token can change, such as after signing in, pass a function. It can be async:
-
-```ts title="api.ts"
-const callApi = createFetchClient({
-	baseURL: "https://api.example.com",
-	auth: () => localStorage.getItem("token"),
-});
-```
-
-The function runs for every request, and again for every retry, so it always sends the current token. If it returns `null` or `undefined`, no header is sent.
-
 ## Other Types
 
 Pass an object to use something other than a Bearer token:
 
-| Type       | You pass                  | Header sent                               |
-| ---------- | ------------------------- | ----------------------------------------- |
-| `"Bearer"` | `value`                   | `Bearer my-token`                         |
-| `"Token"`  | `value`                   | `Token my-token`                          |
-| `"Basic"`  | `username` and `password` | `Basic` and both values encoded as base64 |
-| `"Custom"` | `prefix` and `value`      | `MyPrefix my-token`                       |
+| Type       | You pass                  | Header sent                                         |
+| ---------- | ------------------------- | --------------------------------------------------- |
+| `"Bearer"` | `value`                   | `Bearer my-token`                                   |
+| `"Token"`  | `value`                   | `Token my-token`                                    |
+| `"Basic"`  | `username` and `password` | `Basic`, then `username:password` encoded as base64 |
+| `"Custom"` | `prefix` and `value`      | `MyPrefix my-token`                                 |
 
 ```ts twoslash title="api.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
 
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
+	// Sends "Authorization: Basic bXktdXNlcm5hbWU6bXktcGFzc3dvcmQ="
 	auth: {
 		type: "Basic",
 		username: "my-username",
@@ -59,13 +47,31 @@ await callApi("/reports", {
 });
 ```
 
-Each of these values can also be a function, just like the token above.
+## Values That Change
 
-A function can also return the whole object, so the type can be chosen when the request is sent:
+If a value can change, such as a token after signing in, pass a function:
 
-```ts title="api.ts"
+```ts twoslash title="api.ts"
+import { createFetchClient } from "@zayne-labs/callapi";
+
 const callApi = createFetchClient({
 	baseURL: "https://api.example.com",
+	auth: () => localStorage.getItem("token"),
+});
+```
+
+The function runs for every request, and again for every retry, so the current value is always sent. It can also be async.
+
+A function can stand in for a single field too, or return the whole object, so the type can be chosen when the request is sent:
+
+```ts title="api.ts"
+// Only the value is read when the request is sent
+await callApi("/reports", {
+	auth: { type: "Custom", prefix: "ApiKey", value: () => getApiKey() },
+});
+
+// The whole object is decided when the request is sent
+await callApi("/data", {
 	auth: async () => {
 		const apiKey = await getApiKey();
 
@@ -77,6 +83,8 @@ const callApi = createFetchClient({
 	},
 });
 ```
+
+If a function returns `null` or `undefined`, no header is sent. The same goes for any field of `"Basic"` or `"Custom"`.
 
 ## Changing Auth for One Request
 
@@ -97,6 +105,23 @@ await callApi("/admin", { auth: () => getAdminToken() });
 // Sends no Authorization header
 await callApi("/public", { auth: null });
 ```
+
+## Checking the Value
+
+An `auth` schema checks the value your functions return, before the request is sent. If it doesn't match, you get a `ValidationError` and the request isn't made:
+
+```ts twoslash title="api.ts"
+import { callApi } from "@zayne-labs/callapi";
+import { z } from "zod";
+
+// Without a token, this returns a ValidationError instead of sending the request
+const { error } = await callApi("https://api.example.com/profile", {
+	auth: () => localStorage.getItem("token") ?? "",
+	schema: { auth: z.string().min(1, "Not signed in") },
+});
+```
+
+See [Validation](/docs/validation) for more on schemas.
 
 ## Refreshing Tokens
 

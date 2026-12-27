@@ -81,8 +81,6 @@ export const isQueryString = (value: unknown): value is string => isString(value
 
 export const isString = (value: unknown) => typeof value === "string";
 
-export const isPromise = (value: unknown) => value instanceof Promise;
-
 // https://github.com/unjs/ofetch/blob/main/src/utils.ts
 /**
  * @description Exported for tests
