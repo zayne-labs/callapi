@@ -1,5 +1,12 @@
 # @zayne-labs/callapi-plugins
 
+## 8.1.3
+
+### Patch Changes
+
+- Updated dependencies [7a6ddd2]
+   - @zayne-labs/callapi@2.3.0
+
 ## 8.1.2
 
 ### Patch Changes
