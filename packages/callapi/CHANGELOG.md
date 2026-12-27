@@ -1,5 +1,14 @@
 # @zayne-labs/callapi
 
+## 2.4.0
+
+### Minor Changes
+
+- 82559ac: 🧩 A route schema for `auth`, `headers` or `meta` no longer makes TypeScript ask for them on each call, since the client, a plugin or a hook can set them. They are still checked when the request runs
+- 82559ac: ✨ Added the `@head/` and `@options/` method prefixes, so every method `fetch` supports has one
+
+   🧹 `method` no longer suggests `CONNECT` and `TRACE`, since `fetch` refuses both. Any other string is still accepted
+
 ## 2.3.0
 
 ### Minor Changes
