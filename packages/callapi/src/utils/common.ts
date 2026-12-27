@@ -1,4 +1,4 @@
-import { getAuthHeader } from "../auth";
+import { getAuthHeader, type ResolvedAuthOption } from "../auth";
 import { fetchSpecificKeys } from "../constants/common";
 import { extraOptionDefaults, requestOptionDefaults } from "../constants/defaults";
 import type { RequestContext } from "../hooks";
@@ -119,18 +119,18 @@ const detectContentTypeHeader = (body: CallApiRequestOptions["body"]) => {
 };
 
 export type GetHeadersOptions = {
-	auth: CallApiExtraOptions["auth"];
+	auth: ResolvedAuthOption;
 	body: CallApiRequestOptions["body"];
 	resolvedHeaders: CallApiRequestOptions["headers"];
 };
 
-export const getHeaders = async (options: GetHeadersOptions) => {
+export const getHeaders = (options: GetHeadersOptions) => {
 	const { auth, body, resolvedHeaders } = options;
 
 	const resolvedHeadersObject = objectifyHeaders(resolvedHeaders);
 
 	const headersObject: Record<string, string> = {
-		...(await getAuthHeader(auth)),
+		...getAuthHeader(auth),
 		...resolvedHeadersObject,
 	};
 

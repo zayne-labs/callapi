@@ -1,4 +1,4 @@
-import type { AuthOption } from "../auth";
+import type { AuthOption, AuthOptionFor } from "../auth";
 import type { FallBackRouteSchemaKey } from "../constants/validation";
 import type { ErrorContext } from "../hooks";
 import type { ResultModeType } from "../result";
@@ -244,23 +244,20 @@ type InferAuthOption<TSchema extends CallApiSchema> = MakeSchemaOptionRequiredIf
 		 * @example
 		 * ```ts
 		 * // Bearer auth
-		 * const response = await callMainApi({
-		 * 	url: "https://example.com/api/data",
+		 * const result = await callMainApi("https://example.com/api/data", {
 		 * 	auth: "123456",
 		 * });
 		 *
 		 * // Bearer auth
-		 * const response = await callMainApi({
-		 * 	url: "https://example.com/api/data",
+		 * const result = await callMainApi("https://example.com/api/data", {
 		 * 	auth: {
 		 * 		type: "Bearer",
 		 * 		value: "123456",
 		 * 	},
-		 })
+		 * });
 		 *
 		 * // Token auth
-		 * const response = await callMainApi({
-		 * 	url: "https://example.com/api/data",
+		 * const result = await callMainApi("https://example.com/api/data", {
 		 * 	auth: {
 		 * 		type: "Token",
 		 * 		value: "123456",
@@ -268,8 +265,7 @@ type InferAuthOption<TSchema extends CallApiSchema> = MakeSchemaOptionRequiredIf
 		 * });
 		 *
 		 * // Basic auth
-		 * const response = await callMainApi({
-		 * 	url: "https://example.com/api/data",
+		 * const result = await callMainApi("https://example.com/api/data", {
 		 * 	auth: {
 		 * 		type: "Basic",
 		 * 		username: "username",
@@ -279,7 +275,8 @@ type InferAuthOption<TSchema extends CallApiSchema> = MakeSchemaOptionRequiredIf
 		 *
 		 * ```
 		 */
-		auth?: InferSchemaOutput<TSchema["auth"], AuthOption>;
+		auth?: undefined extends TSchema["auth"] ? AuthOption
+		:	AuthOptionFor<InferSchemaOutput<TSchema["auth"]>>;
 	}
 >;
 

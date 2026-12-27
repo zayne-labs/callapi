@@ -1,4 +1,4 @@
-import type { AuthOption } from "./auth";
+import type { ResolvedAuthOption } from "./auth";
 import { fallBackRouteSchemaKey, type FallBackRouteSchemaKey } from "./constants/validation";
 import type { Body, HeadersOption, MethodUnion } from "./types/conditional-types";
 import type {
@@ -159,7 +159,10 @@ export type CallApiSchemaType<TInput> =
 	StandardSchemaV1<TInput | undefined> | ((value: TInput) => Awaitable<TInput | undefined>);
 
 export interface CallApiSchema {
-	auth?: CallApiSchemaType<AuthOption>;
+	/**
+	 *  The schema to use for validating the auth value, after any auth getters have run.
+	 */
+	auth?: CallApiSchemaType<ResolvedAuthOption>;
 
 	/**
 	 *  The schema to use for validating the request body.
@@ -285,8 +288,9 @@ type ExtraOptionsValidationOptions = {
 	options: CallApiExtraOptions;
 };
 
-const extraOptionsToBeValidated = ["meta", "params", "query", "auth"] satisfies UnionToTuple<
-	Extract<keyof CallApiSchema, keyof CallApiExtraOptions>
+// == `auth` isn't checked here, since its getter function must be resolved first. createFetchClient checks it after that
+const extraOptionsToBeValidated = ["meta", "params", "query"] satisfies UnionToTuple<
+	Exclude<Extract<keyof CallApiSchema, keyof CallApiExtraOptions>, "auth">
 >;
 
 type RequestOptionsValidationOptions = {

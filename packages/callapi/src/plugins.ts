@@ -124,7 +124,7 @@ export interface CallApiPlugin<in out TCallApiContext extends CallApiContext = D
 	version?: string;
 }
 
-type InferPluginMeta<TPlugin extends CallApiPlugin> =
+type InferPluginMetaFromTag<TPlugin extends CallApiPlugin> =
 	TPlugin extends CallApiPlugin ?
 		| (TPlugin["metaDef"] extends MetaWithContextTag<infer TMeta> ? TMeta : never)
 		| InferMetaFromTag<TPlugin>
@@ -133,7 +133,7 @@ type InferPluginMeta<TPlugin extends CallApiPlugin> =
 export type InferPluginArrayMetaFromTag<
 	TPluginArray extends readonly CallApiPlugin[],
 	TPlugin extends CallApiPlugin = TPluginArray[number],
-> = UnionToIntersection<InferPluginMeta<TPlugin>>;
+> = UnionToIntersection<InferPluginMetaFromTag<TPlugin>>;
 
 type InferPluginExtraOptions<TPlugin extends CallApiPlugin> =
 	TPlugin extends CallApiPlugin ?

@@ -61,6 +61,23 @@ await callApi("/reports", {
 
 Each of these values can also be a function, just like the token above.
 
+A function can also return the whole object, so the type can be chosen when the request is sent:
+
+```ts title="api.ts"
+const callApi = createFetchClient({
+	baseURL: "https://api.example.com",
+	auth: async () => {
+		const apiKey = await getApiKey();
+
+		if (apiKey) {
+			return { type: "Custom", prefix: "ApiKey", value: apiKey };
+		}
+
+		return getUserToken();
+	},
+});
+```
+
 ## Changing Auth for One Request
 
 A request's `auth` replaces the one from the client. Set it to `null` to send no header:

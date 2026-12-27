@@ -1,12 +1,11 @@
 /* eslint-disable perfectionist/sort-object-types -- Avoid Sorting for now */
 
-import type { CallApiExtraOptions } from "./types/options-types";
 import type { Awaitable } from "./types/type-helpers";
-import { isFunction, isObject, isPromise } from "./utils/guards";
+import { isFunction, isObject } from "./utils/guards";
 
-type PossibleAuthValue = Awaitable<string | null | undefined>;
+type PossibleAuthValue = string | null | undefined;
 
-type PossibleAuthValueOrGetter = PossibleAuthValue | (() => PossibleAuthValue);
+type PossibleAuthValueOrGetter<TValue = PossibleAuthValue> = Awaitable<TValue> | (() => Awaitable<TValue>);
 
 // export type BearerOrTokenAuth =
 // 	| {
@@ -22,73 +21,88 @@ type PossibleAuthValueOrGetter = PossibleAuthValue | (() => PossibleAuthValue);
 
 export type BearerAuth = {
 	type: "Bearer";
-	value: PossibleAuthValueOrGetter;
+	value: PossibleAuthValue;
 };
 
 export type TokenAuth = {
 	type: "Token";
-	value: PossibleAuthValueOrGetter;
+	value: PossibleAuthValue;
 };
 
 export type BasicAuth = {
 	type: "Basic";
-	username: PossibleAuthValueOrGetter;
-	password: PossibleAuthValueOrGetter;
+	username: PossibleAuthValue;
+	password: PossibleAuthValue;
 };
 
 /**
  * Custom auth
- *
- * @param prefix - prefix of the header
- * @param authValue - value of the header
  *
  * @example
  * ```ts
  * {
  *  type: "Custom",
  *  prefix: "Token",
- *  authValue: "token"
+ *  value: "token"
  * }
  * ```
  */
 export type CustomAuth = {
 	type: "Custom";
-	prefix: PossibleAuthValueOrGetter;
-	value: PossibleAuthValueOrGetter;
+	prefix: PossibleAuthValue;
+	value: PossibleAuthValue;
 };
 
+/**
+ * The auth value after every getter has run, which is what an `auth` schema checks
+ */
 // eslint-disable-next-line perfectionist/sort-union-types -- Let the first one be first
-export type AuthOption = PossibleAuthValueOrGetter | BearerAuth | TokenAuth | BasicAuth | CustomAuth;
+export type ResolvedAuthOption = PossibleAuthValue | BearerAuth | TokenAuth | BasicAuth | CustomAuth;
 
-const resolveAuthValue = (value: PossibleAuthValueOrGetter) => (isFunction(value) ? value() : value);
+type WithFieldGetters<TAuth> = {
+	[TKey in keyof TAuth]: TKey extends "type" ? TAuth[TKey] : PossibleAuthValueOrGetter<TAuth[TKey]>;
+};
 
-const isMissingAuthValue = (value: PossibleAuthValue) => value == null;
+export type AuthOptionFor<TResolvedAuth> =
+	PossibleAuthValueOrGetter<TResolvedAuth> | WithFieldGetters<TResolvedAuth>;
+
+export type AuthOption = AuthOptionFor<ResolvedAuthOption>;
+
+const resolveAuthValue = <TValue>(value: PossibleAuthValueOrGetter<TValue>) =>
+	isFunction(value) ? value() : value;
+
+const isMissingAuthValue = (value: unknown) => value == null;
+
+export const resolveAuth = async (auth: AuthOption | undefined): Promise<ResolvedAuthOption> => {
+	const authValue = await resolveAuthValue(auth);
+
+	if (!isObject(authValue)) {
+		return authValue;
+	}
+
+	const resolvedEntries = await Promise.all(
+		Object.entries(authValue).map(async ([key, value]) => [key, await resolveAuthValue(value)] as const)
+	);
+
+	return Object.fromEntries(resolvedEntries) as ResolvedAuthOption;
+};
 
 type AuthHeaderObject = {
 	Authorization: string;
 };
 
-export const getAuthHeader = async (
-	auth: CallApiExtraOptions["auth"]
-): Promise<AuthHeaderObject | undefined> => {
-	if (auth === undefined) return;
+export const getAuthHeader = (auth: ResolvedAuthOption): AuthHeaderObject | undefined => {
+	if (isMissingAuthValue(auth)) return;
 
-	if (isPromise(auth) || isFunction(auth) || !isObject(auth)) {
-		const authValue = await resolveAuthValue(auth);
-
-		if (isMissingAuthValue(authValue)) return;
-
+	if (!isObject(auth)) {
 		return {
-			Authorization: `Bearer ${authValue}`,
+			Authorization: `Bearer ${auth}`,
 		};
 	}
 
 	switch (auth.type) {
 		case "Basic": {
-			const [username, password] = await Promise.all([
-				resolveAuthValue(auth.username),
-				resolveAuthValue(auth.password),
-			]);
+			const { password, username } = auth;
 
 			if (isMissingAuthValue(username) || isMissingAuthValue(password)) return;
 
@@ -98,7 +112,7 @@ export const getAuthHeader = async (
 		}
 
 		case "Bearer": {
-			const value = await resolveAuthValue(auth.value);
+			const { value } = auth;
 
 			if (isMissingAuthValue(value)) return;
 
@@ -108,10 +122,7 @@ export const getAuthHeader = async (
 		}
 
 		case "Custom": {
-			const [prefix, value] = await Promise.all([
-				resolveAuthValue(auth.prefix),
-				resolveAuthValue(auth.value),
-			]);
+			const { prefix, value } = auth;
 
 			if (isMissingAuthValue(prefix) || isMissingAuthValue(value)) return;
 
@@ -121,7 +132,7 @@ export const getAuthHeader = async (
 		}
 
 		case "Token": {
-			const value = await resolveAuthValue(auth.value);
+			const { value } = auth;
 
 			if (isMissingAuthValue(value)) return;
 
@@ -134,20 +145,5 @@ export const getAuthHeader = async (
 			auth satisfies never;
 			return undefined;
 		}
-
-		// default: {
-		// 	const [bearer, token] = await Promise.all([
-		// 		resolveAuthValue(auth.bearer),
-		// 		resolveAuthValue(auth.token),
-		// 	]);
-
-		// 	if (bearer !== undefined) {
-		// 		return { Authorization: `Bearer ${bearer}` };
-		// 	}
-
-		// 	if (token === undefined) return;
-
-		// 	return { Authorization: `Token ${token}` };
-		// }
 	}
 };

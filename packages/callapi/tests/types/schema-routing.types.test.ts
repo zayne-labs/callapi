@@ -167,3 +167,38 @@ test("Schema types - infer path params from colon and brace syntax", () => {
 		Array<boolean | number | string> | Record<string, boolean | number | string>
 	>();
 });
+
+test("Schema types - auth accepts getters for the shape its schema checks", () => {
+	const basicAuthSchema = z.object({
+		password: z.string(),
+		type: z.literal("Basic"),
+		username: z.string(),
+	});
+
+	const authClient = createFetchClient({
+		schema: { routes: { "/me": { auth: basicAuthSchema } } },
+	});
+
+	const wholeGetter = () =>
+		authClient("/me", {
+			auth: () => Promise.resolve({ password: "pass", type: "Basic" as const, username: "user" }),
+		});
+
+	const fieldGetter = () =>
+		authClient("/me", { auth: { password: () => "pass", type: "Basic", username: "user" } });
+
+	const wrongType = () =>
+		authClient("/me", {
+			// @ts-expect-error -- the schema only allows Basic auth
+			auth: { type: "Bearer", value: "token" },
+		});
+
+	const wrongGetterResult = () =>
+		// @ts-expect-error -- the getter must return what the schema checks
+		authClient("/me", { auth: () => "token" });
+
+	expectTypeOf(wholeGetter).toBeFunction();
+	expectTypeOf(fieldGetter).toBeFunction();
+	expectTypeOf(wrongType).toBeFunction();
+	expectTypeOf(wrongGetterResult).toBeFunction();
+});

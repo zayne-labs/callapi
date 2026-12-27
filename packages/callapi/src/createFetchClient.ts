@@ -1,3 +1,4 @@
+import { resolveAuth } from "./auth";
 import { extraOptionDefaults } from "./constants";
 import { createDedupeManager, type GlobalRequestInfoCache, type RequestInfoCache } from "./dedupe";
 import {
@@ -318,6 +319,12 @@ export const createFetchClientWithContext = <
 				// == Apply Schema Output for Extra Options
 				Object.assign(options, extraOptionsValidationResult);
 
+				const validAuth = await handleSchemaValidation(resolvedSchema, "auth", {
+					inputValue: await resolveAuth(options.auth),
+					resultMode: options.resultMode,
+					schemaConfig: resolvedSchemaConfig,
+				});
+
 				const resolvedBody = getBody({
 					body: requestOptionsValidationResult.body,
 					bodySerializer: options.bodySerializer,
@@ -328,8 +335,8 @@ export const createFetchClientWithContext = <
 				// == Apply Schema Output for Request Options
 				Object.assign(request, {
 					body: resolvedBody,
-					headers: await getHeaders({
-						auth: options.auth,
+					headers: getHeaders({
+						auth: validAuth,
 						body: resolvedBody,
 						resolvedHeaders: requestOptionsValidationResult.headers,
 					}),

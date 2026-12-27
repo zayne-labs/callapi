@@ -42,8 +42,8 @@ test("Header utils - objectifyHeaders converts Headers instance or arrays to pla
 	expect(objectifyHeaders([["X-A", "B"]])).toEqual({ "X-A": "B" });
 });
 
-test("Header utils - getHeaders merges auth, body, and custom headers", async () => {
-	const result = await getHeaders({
+test("Header utils - getHeaders merges auth, body, and custom headers", () => {
+	const result = getHeaders({
 		auth: { type: "Bearer", value: "token" },
 		body: { a: 1 },
 		resolvedHeaders: { "X-Custom": "val" },

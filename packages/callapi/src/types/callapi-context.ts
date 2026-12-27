@@ -45,12 +45,12 @@ export type InferMetaFromTag<TTaggedType, TFallback = never> =
 		:	TCallApiContext["Meta"]
 	:	TFallback;
 
-export type InferExtraOptionsFromTag<TTaggedType> =
+export type InferExtraOptionsFromTag<TTaggedType, TFallback = never> =
 	TTaggedType extends ContextTag<unknown, infer TCallApiContext extends CallApiContext> ?
 		unknown extends TCallApiContext["InferredExtraOptions"] ?
-			never
+			TFallback
 		:	TCallApiContext["InferredExtraOptions"]
-	:	never;
+	:	TFallback;
 
 /**
  * @description Exported for tests

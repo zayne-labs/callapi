@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
+import { z } from "zod";
 import { expectSuccessResult } from "../test-setup/assertions";
 import { callTestApi, createTestFetchClient } from "../test-setup/callapi-setup";
-import { createFetchMock, getHeadersFromCall, mockFetchSuccess } from "../test-setup/fetch-mock";
+import {
+	createFetchMock,
+	getHeadersFromCall,
+	mockFetchSequence,
+	mockFetchSuccess,
+} from "../test-setup/fetch-mock";
 import { mockAuthToken, mockBasicAuth, mockCustomAuth, mockUser } from "../test-setup/fixtures";
 
 test("Bearer token as string sets Authorization header correctly", async () => {
@@ -452,4 +458,91 @@ test("Custom auth with special characters in value works correctly", async () =>
 
 	const headers = getHeadersFromCall(mockFetch);
 	expect(headers).toEqual(expect.objectContaining({ Authorization: `X-Special ${specialValue}` }));
+});
+
+test("Auth getter can return a whole auth object", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	await callTestApi("https://api.example.com/users/1", {
+		auth: () => Promise.resolve({ type: "Basic" as const, ...mockBasicAuth }),
+	});
+
+	const expectedEncoded = globalThis.btoa(`${mockBasicAuth.username}:${mockBasicAuth.password}`);
+	const headers = getHeadersFromCall(mockFetch);
+	expect(headers).toEqual(expect.objectContaining({ Authorization: `Basic ${expectedEncoded}` }));
+});
+
+test("Auth schema checks the value an auth getter returns", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	const result = await callTestApi("https://api.example.com/users/1", {
+		auth: () => ` ${mockAuthToken} `,
+		schema: { auth: z.string().trim() },
+	});
+
+	expectSuccessResult(result);
+	const headers = getHeadersFromCall(mockFetch);
+	expect(headers).toEqual(expect.objectContaining({ Authorization: `Bearer ${mockAuthToken}` }));
+});
+
+test("Auth schema checks auth object fields after their getters run", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	const result = await callTestApi("https://api.example.com/users/1", {
+		auth: { password: () => mockBasicAuth.password, type: "Basic", username: mockBasicAuth.username },
+		schema: {
+			auth: z.object({ password: z.string(), type: z.literal("Basic"), username: z.string() }),
+		},
+	});
+
+	expectSuccessResult(result);
+	const headers = getHeadersFromCall(mockFetch);
+	expect(headers.Authorization).toMatch(/^Basic /);
+});
+
+test("Auth schema rejects a wrong value from an auth getter", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	const result = await callTestApi("https://api.example.com/users/1", {
+		auth: () => "",
+		schema: { auth: z.string().min(1) },
+	});
+
+	expect(result.error?.name).toBe("ValidationError");
+	expect(mockFetch).not.toHaveBeenCalled();
+});
+
+test("Hooks see the auth option as passed, and retries run its getter again", async () => {
+	using mockFetch = createFetchMock();
+
+	mockFetchSequence([
+		{ data: { message: "Server error" }, status: 500 },
+		{ data: mockUser, status: 200 },
+	]);
+
+	let tokenCount = 0;
+	const authGetter = () => `token-${++tokenCount}`;
+	const authOptionsSeen: unknown[] = [];
+
+	await callTestApi("https://api.example.com/users/1", {
+		auth: authGetter,
+		onRequest: ({ options }) => {
+			authOptionsSeen.push(options.auth);
+		},
+		onResponse: ({ options }) => {
+			authOptionsSeen.push(options.auth);
+		},
+		retryAttempts: 1,
+		retryDelay: 0,
+		retryStatusCodes: [500],
+		schema: { auth: z.string() },
+	});
+
+	expect(authOptionsSeen).toEqual([authGetter, authGetter, authGetter, authGetter]);
+	expect(getHeadersFromCall(mockFetch, 0).Authorization).toBe("Bearer token-1");
+	expect(getHeadersFromCall(mockFetch, 1).Authorization).toBe("Bearer token-2");
 });
