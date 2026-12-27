@@ -256,10 +256,13 @@ test("route schema metadata takes precedence and is required", () => {
 				expectTypeOf(options.meta).toEqualTypeOf<{ validatedId: number } | undefined>();
 			},
 		});
-	const missing = () => {
-		// @ts-expect-error -- route schema requires metadata
-		return client("/users");
-	};
+	// == The client, a plugin or a hook can supply meta, so a route schema doesn't make it required
+	const withoutMeta = () => client("/users");
+	const wrongMeta = () =>
+		client("/users", {
+			// @ts-expect-error -- meta must match the route schema
+			meta: { validatedId: "1" },
+		});
 	const taggedRequest = () =>
 		taggedClient("/users", {
 			meta: { validatedId: 1 },
@@ -268,7 +271,8 @@ test("route schema metadata takes precedence and is required", () => {
 			},
 		});
 	expectTypeOf(request).toBeFunction();
-	expectTypeOf(missing).toBeFunction();
+	expectTypeOf(withoutMeta).toBeFunction();
+	expectTypeOf(wrongMeta).toBeFunction();
 	expectTypeOf(taggedRequest).toBeFunction();
 });
 

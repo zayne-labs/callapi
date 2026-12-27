@@ -102,15 +102,17 @@ await callBackendApi("@delete/users/123");
 await callBackendApi("/users/123", { method: "DELETE" });
 ```
 
-| Prefix     | Method   |
-| ---------- | -------- |
-| `@get/`    | `GET`    |
-| `@post/`   | `POST`   |
-| `@put/`    | `PUT`    |
-| `@patch/`  | `PATCH`  |
-| `@delete/` | `DELETE` |
+| Prefix      | Method    |
+| ----------- | --------- |
+| `@get/`     | `GET`     |
+| `@post/`    | `POST`    |
+| `@put/`     | `PUT`     |
+| `@patch/`   | `PATCH`   |
+| `@delete/`  | `DELETE`  |
+| `@head/`    | `HEAD`    |
+| `@options/` | `OPTIONS` |
 
-Only these five are turned into a method and removed from the URL. Anything else stays in the URL as it is: `@head/users` is sent to `/@head/users`, with the default `GET` method. The same goes for a prefix without its slash, such as `@getusers`.
+Only these are turned into a method and removed from the URL. Anything else stays in the URL as it is: `@purge/users` is sent to `/@purge/users`, with the default `GET` method. The same goes for a prefix without its slash, such as `@getusers`.
 
 If you pass both a prefix and `method`, `method` wins.
 

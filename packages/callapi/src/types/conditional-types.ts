@@ -130,7 +130,7 @@ type InferBodyOption<
 >;
 
 export type MethodUnion = UnmaskType<
-	"CONNECT" | "DELETE" | "GET" | "HEAD" | "OPTIONS" | "PATCH" | "POST" | "PUT" | "TRACE" | AnyString
+	"DELETE" | "GET" | "HEAD" | "OPTIONS" | "PATCH" | "POST" | "PUT" | AnyString
 >;
 
 type ExtractMethodFromURL<TInitURL> =
@@ -162,19 +162,16 @@ export type HeadersOption = UnmaskType<
 	| Array<[string, string]>
 >;
 
-export type InferHeadersOption<TSchema extends CallApiSchema> = MakeSchemaOptionRequiredIfDefined<
-	TSchema["headers"],
-	{
-		/**
-		 * Headers to be used in the request.
-		 */
-		headers?:
-			| InferSchemaOutput<TSchema["headers"], HeadersOption>
-			| ((context: {
-					baseHeaders: Extract<HeadersOption, Record<string, unknown>>;
-			  }) => InferSchemaOutput<TSchema["headers"], HeadersOption>);
-	}
->;
+export type InferHeadersOption<TSchema extends CallApiSchema> = {
+	/**
+	 * Headers to be used in the request.
+	 */
+	headers?:
+		| InferSchemaOutput<TSchema["headers"], HeadersOption>
+		| ((context: {
+				baseHeaders: Extract<HeadersOption, Record<string, unknown>>;
+		  }) => InferSchemaOutput<TSchema["headers"], HeadersOption>);
+};
 
 export type InferRequestOptions<
 	TSchema extends CallApiSchema,
@@ -182,103 +179,94 @@ export type InferRequestOptions<
 	TBody = InferSchemaOutput<TSchema["body"], Body>,
 > = InferBodyOption<TSchema, TBody> & InferHeadersOption<TSchema> & InferMethodOption<TSchema, TInitURL>;
 
-type InferMetaOption<
-	TSchema extends CallApiSchema,
-	TCallApiContext extends CallApiContext,
-> = MakeSchemaOptionRequiredIfDefined<
-	TSchema["meta"],
-	{
-		/**
-		 * Optional metadata field for associating additional information with requests.
-		 *
-		 * Useful for logging, tracing, or handling specific cases in shared interceptors.
-		 * The meta object is passed through to all hooks and can be accessed in error handlers.
-		 *
-		 * @example
-		 * ```ts
-		 * const callMainApi = createFetchClient({
-		 * 	baseURL: "https://main-api.com",
-		 * 	onResponseError: ({ options }) => {
-		 * 		if (options.meta?.userId) {
-		 * 			console.error(`User ${options.meta.userId} made an error`);
-		 * 		}
-		 * 	},
-		 * });
-		 *
-		 * await callMainApi("/api/data", {
-		 * 	meta: { userId: "123" },
-		 * });
-		 *
-		 * // Use case: Request tracking
-		 * await callMainApi("/api/data", {
-		 * 	meta: {
-		 * 		requestId: generateId(),
-		 * 		source: "user-dashboard",
-		 * 	},
-		 * });
-		 *
-		 * // Use case: Default metadata for every request from a client
-		 * const client = createFetchClient({
-		 * 	baseURL: "https://api.example.com",
-		 * 	meta: { experiment: "variantA" },
-		 * });
-		 * ```
-		 */
-		meta?: InferSchemaOutput<
-			TSchema["meta"],
-			TCallApiContext["Meta"] extends DefaultMetaObject ? TCallApiContext["Meta"] : GlobalMeta
-		>;
-	}
->;
+type InferMetaOption<TSchema extends CallApiSchema, TCallApiContext extends CallApiContext> = {
+	/**
+	 * Optional metadata field for associating additional information with requests.
+	 *
+	 * Useful for logging, tracing, or handling specific cases in shared interceptors.
+	 * The meta object is passed through to all hooks and can be accessed in error handlers.
+	 *
+	 * @example
+	 * ```ts
+	 * const callMainApi = createFetchClient({
+	 * 	baseURL: "https://main-api.com",
+	 * 	onResponseError: ({ options }) => {
+	 * 		if (options.meta?.userId) {
+	 * 			console.error(`User ${options.meta.userId} made an error`);
+	 * 		}
+	 * 	},
+	 * });
+	 *
+	 * await callMainApi("/api/data", {
+	 * 	meta: { userId: "123" },
+	 * });
+	 *
+	 * // Use case: Request tracking
+	 * await callMainApi("/api/data", {
+	 * 	meta: {
+	 * 		requestId: generateId(),
+	 * 		source: "user-dashboard",
+	 * 	},
+	 * });
+	 *
+	 * // Use case: Default metadata for every request from a client
+	 * const client = createFetchClient({
+	 * 	baseURL: "https://api.example.com",
+	 * 	meta: { experiment: "variantA" },
+	 * });
+	 * ```
+	 */
+	meta?: InferSchemaOutput<
+		TSchema["meta"],
+		TCallApiContext["Meta"] extends DefaultMetaObject ? TCallApiContext["Meta"] : GlobalMeta
+	>;
+};
 
-type InferAuthOption<TSchema extends CallApiSchema> = MakeSchemaOptionRequiredIfDefined<
-	TSchema["auth"],
-	{
-		/**
-		 * Automatically add an Authorization header value.
-		 *
-		 * Supports multiple authentication patterns:
-		 * - String: Direct authorization header value
-		 * - Auth object: Structured authentication configuration
-		 *
-		 * @example
-		 * ```ts
-		 * // Bearer auth
-		 * const result = await callMainApi("https://example.com/api/data", {
-		 * 	auth: "123456",
-		 * });
-		 *
-		 * // Bearer auth
-		 * const result = await callMainApi("https://example.com/api/data", {
-		 * 	auth: {
-		 * 		type: "Bearer",
-		 * 		value: "123456",
-		 * 	},
-		 * });
-		 *
-		 * // Token auth
-		 * const result = await callMainApi("https://example.com/api/data", {
-		 * 	auth: {
-		 * 		type: "Token",
-		 * 		value: "123456",
-		 * 	},
-		 * });
-		 *
-		 * // Basic auth
-		 * const result = await callMainApi("https://example.com/api/data", {
-		 * 	auth: {
-		 * 		type: "Basic",
-		 * 		username: "username",
-		 * 		password: "password",
-		 * 	},
-		 * });
-		 *
-		 * ```
-		 */
-		auth?: undefined extends TSchema["auth"] ? AuthOption
-		:	AuthOptionFor<InferSchemaOutput<TSchema["auth"]>>;
-	}
->;
+type InferAuthOption<TSchema extends CallApiSchema> = {
+	/**
+	 * Automatically add an Authorization header value.
+	 *
+	 * Supports multiple authentication patterns:
+	 * - String: Direct authorization header value
+	 * - Auth object: Structured authentication configuration
+	 *
+	 * @example
+	 * ```ts
+	 * // Bearer auth
+	 * const result = await callMainApi("https://example.com/api/data", {
+	 * 	auth: "123456",
+	 * });
+	 *
+	 * // Bearer auth
+	 * const result = await callMainApi("https://example.com/api/data", {
+	 * 	auth: {
+	 * 		type: "Bearer",
+	 * 		value: "123456",
+	 * 	},
+	 * });
+	 *
+	 * // Token auth
+	 * const result = await callMainApi("https://example.com/api/data", {
+	 * 	auth: {
+	 * 		type: "Token",
+	 * 		value: "123456",
+	 * 	},
+	 * });
+	 *
+	 * // Basic auth
+	 * const result = await callMainApi("https://example.com/api/data", {
+	 * 	auth: {
+	 * 		type: "Basic",
+	 * 		username: "username",
+	 * 		password: "password",
+	 * 	},
+	 * });
+	 *
+	 * ```
+	 */
+	auth?: undefined extends TSchema["auth"] ? AuthOption
+	:	AuthOptionFor<InferSchemaOutput<TSchema["auth"]>>;
+};
 
 type InferQueryOption<TSchema extends CallApiSchema> = MakeSchemaOptionRequiredIfDefined<
 	TSchema["query"],

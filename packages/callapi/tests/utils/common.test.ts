@@ -63,6 +63,8 @@ test("Method utils - getMethod returns uppercase method and prioritizes explicit
 	expect(getMethod({ initURL: "/test", method: "post" })).toBe("POST");
 	expect(getMethod({ initURL: "@post/test", method: undefined })).toBe("POST");
 	expect(getMethod({ initURL: "@post/test", method: "PUT" })).toBe("PUT");
+	expect(getMethod({ initURL: "@head/test", method: undefined })).toBe("HEAD");
+	expect(getMethod({ initURL: "@options/test", method: undefined })).toBe("OPTIONS");
 });
 
 test("Body utils - getBody serializes body correctly and respects custom serializers", () => {

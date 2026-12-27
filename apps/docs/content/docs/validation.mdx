@@ -57,6 +57,15 @@ Each route can have a schema for any of these:
 
 If something sent doesn't match, the request is never made. Either way, you get a `ValidationError`. See [Handling Validation Errors](#handling-validation-errors).
 
+### Which Keys a Call Must Pass
+
+When a route's schema has a key, TypeScript decides whether each call must pass it:
+
+| Keys                                | On each call                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| `body`, `method`, `params`, `query` | Required                                                                                  |
+| `auth`, `headers`, `meta`           | Optional, since the client, a plugin or a hook can set them. Still checked before sending |
+
 ### Request Body
 
 TypeScript reports missing or wrong fields as you type:
@@ -244,7 +253,7 @@ const response3 = await callApi("/products/:id/:category", {
 
 ### HTTP Method
 
-Start a route with `@get/`, `@post/`, `@put/`, `@patch/` or `@delete/` to set its method. The same URL can then have a different schema for each one:
+Start a route with a [method prefix](/docs/url-helpers#method-prefixes), such as `@get/` or `@post/`, to set its method. The same URL can then have a different schema for each one:
 
 ```ts twoslash title="client.ts"
 import { createFetchClient } from "@zayne-labs/callapi";
@@ -361,6 +370,7 @@ import { defineSchema } from "@zayne-labs/callapi/utils";
 import { z } from "zod";
 
 const callApi = createFetchClient({
+	headers: { "x-api-key": "my-key" },
 	schema: defineSchema({
 		// Applies to every route
 		"@default": {
@@ -378,12 +388,10 @@ const callApi = createFetchClient({
 	}),
 });
 
-// Needs the x-api-key header, from @default
-// @errors: 2554
+// Sends the client's x-api-key header, which @default checks
 await callApi("/posts");
 
-// Needs it too, and also checks the response
-// @errors: 2554
+// Checks the header too, and also the response
 await callApi("/users");
 ```
 

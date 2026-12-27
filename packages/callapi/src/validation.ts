@@ -205,7 +205,7 @@ export interface CallApiSchema {
 	query?: CallApiSchemaType<Query>;
 }
 
-export const routeKeyMethods = ["delete", "get", "patch", "post", "put"] as const;
+export const routeKeyMethods = ["delete", "get", "head", "options", "patch", "post", "put"] as const;
 
 export type RouteKeyMethods = (typeof routeKeyMethods)[number];
 

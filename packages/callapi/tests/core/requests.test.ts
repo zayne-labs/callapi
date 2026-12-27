@@ -115,6 +115,8 @@ test("Basic Requests - callTestApi handles different method prefixes correctly",
 		{ method: "PUT", prefix: "@put" },
 		{ method: "DELETE", prefix: "@delete" },
 		{ method: "PATCH", prefix: "@patch" },
+		{ method: "HEAD", prefix: "@head" },
+		{ method: "OPTIONS", prefix: "@options" },
 	];
 
 	for (const { method, prefix } of methods) {
@@ -127,8 +129,19 @@ test("Basic Requests - callTestApi handles different method prefixes correctly",
 		expect(callArgs.method).toBe(method);
 
 		const actualUrl = mockFetch.mock.calls[0]?.[0] as string;
-		expect(actualUrl).toContain("api.example.com/users");
+		expect(actualUrl).toBe("https://api.example.com/users");
 	}
+});
+
+test("Basic Requests - callTestApi leaves unknown method prefixes in the URL", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	await callTestApi("@purge/users", { baseURL: "https://api.example.com" });
+
+	const callArgs = mockFetch.mock.calls[0]?.[1] as RequestInit;
+	expect(callArgs.method).toBe("GET");
+	expect(mockFetch.mock.calls[0]?.[0]).toBe("https://api.example.com/@purge/users");
 });
 
 test("Basic Requests - callTestApi prioritizes explicit method over URL prefix", async () => {

@@ -187,6 +187,8 @@ test("Schema types - auth accepts getters for the shape its schema checks", () =
 	const fieldGetter = () =>
 		authClient("/me", { auth: { password: () => "pass", type: "Basic", username: "user" } });
 
+	const withoutAuth = () => authClient("/me");
+
 	const wrongType = () =>
 		authClient("/me", {
 			// @ts-expect-error -- the schema only allows Basic auth
@@ -197,8 +199,28 @@ test("Schema types - auth accepts getters for the shape its schema checks", () =
 		// @ts-expect-error -- the getter must return what the schema checks
 		authClient("/me", { auth: () => "token" });
 
+	expectTypeOf(withoutAuth).toBeFunction();
 	expectTypeOf(wholeGetter).toBeFunction();
 	expectTypeOf(fieldGetter).toBeFunction();
 	expectTypeOf(wrongType).toBeFunction();
 	expectTypeOf(wrongGetterResult).toBeFunction();
+});
+
+test("Schema types - head and options prefixes work as route keys", () => {
+	const filesClient = createFetchClient({
+		schema: {
+			config: { strict: true },
+			routes: { "@head/files": {}, "@options/files": {} },
+		},
+	});
+
+	const headRequest = () => filesClient("@head/files");
+	const optionsRequest = () => filesClient("@options/files");
+
+	// @ts-expect-error -- strict schemas reject routes that are not declared
+	const undeclared = () => filesClient("@get/files");
+
+	expectTypeOf(headRequest).toBeFunction();
+	expectTypeOf(optionsRequest).toBeFunction();
+	expectTypeOf(undeclared).toBeFunction();
 });
