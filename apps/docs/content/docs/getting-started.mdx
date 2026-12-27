@@ -113,7 +113,7 @@ const resultTwo = await callBackendApi<Todo>("/todos/5", {
 
 ## Request and Response Validation
 
-Schemas work with any [Standard Schema](https://standardschema.dev) library, such as Zod, Valibot or ArkType. Besides `data`, you can check the error body the server sends back with `errorData`:
+Schemas work with any [Standard Schema](https://standardschema.dev) library, such as Zod, Valibot or ArkType. Besides `data`, you can check what the server sends back with an error status, using `errorData`. You read it as `error.errorData`:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -137,8 +137,8 @@ const errorDataSchema = z.object({
 
 const { data, error } = await callApi("/todos/1", {
 	schema: {
-		data: dataSchema, // Checks the body of successful responses
-		errorData: errorDataSchema, // Checks the body of error responses
+		data: dataSchema, // Validates `data` when the request succeeds
+		errorData: errorDataSchema, // Validates `error.errorData` when the server returns an error status
 	},
 });
 ```

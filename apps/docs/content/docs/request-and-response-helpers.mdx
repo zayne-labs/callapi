@@ -115,9 +115,9 @@ const { data } = await callApi("/api/data", {
 
 ### The `fetchApi` mode
 
-Use `"fetchApi"` when you want to read the response yourself, as with `fetch`, but still want CallApi's URLs, plugins and hooks. CallApi doesn't read the body, so `data` and `errorData` schemas aren't checked either.
+Use `"fetchApi"` when you want to read the response yourself, as with `fetch`, but still want CallApi's URLs, plugins and hooks. CallApi doesn't read the response body, so `data` and `errorData` schemas aren't checked either.
 
-## More Body Formats
+## More Request Body Formats
 
 ### Custom serializer
 
