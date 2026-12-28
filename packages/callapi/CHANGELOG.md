@@ -1,5 +1,16 @@
 # @zayne-labs/callapi
 
+## 2.5.0
+
+### Minor Changes
+
+- 0dfd60f: 🏷️ `InferAllMainRoutes`, `InferAllMainRouteKeys` and `InferInitURL` now take the result of `defineSchema` as one type argument, such as `InferAllMainRouteKeys<typeof apiSchema>`, instead of its `routes` and `config` separately
+- 0dfd60f: 🧩 `next({ init: { headers } })` now also accepts a function that gets the current headers, so a middleware can add or remove one without dropping the rest, such as `Authorization`
+
+### Patch Changes
+
+- 0dfd60f: 🛡️ A header set to `undefined` is now left out of the request instead of being sent as the string "undefined". `objectifyHeaders` leaves these headers out too, and `baseHeaders` in a `headers` function is now typed as a plain object, so a header can be destructured out of it
+
 ## 2.4.0
 
 ### Minor Changes
