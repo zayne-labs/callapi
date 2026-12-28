@@ -129,10 +129,8 @@ export const createFetchClientWithContext = <
 			TThrowOnError extends ThrowOnErrorBoolean = TBaseThrowOnError,
 			TResponseType extends ResponseTypeType = TBaseResponseType,
 			const TSchemaConfig extends CallApiSchemaConfig = TComputedBaseSchemaConfig,
-			TInitURL extends InferInitURL<TComputedBaseSchemaRoutes, TSchemaConfig> = InferInitURL<
-				TComputedBaseSchemaRoutes,
-				TSchemaConfig
-			>,
+			TInitURL extends InferInitURL<{ config: TSchemaConfig; routes: TComputedBaseSchemaRoutes }> =
+				InferInitURL<{ config: TSchemaConfig; routes: TComputedBaseSchemaRoutes }>,
 			TCurrentRouteSchemaKey extends GetCurrentRouteSchemaKey<TSchemaConfig, TInitURL> =
 				GetCurrentRouteSchemaKey<TSchemaConfig, TInitURL>,
 			const TSchema extends CallApiSchema = GetCurrentRouteSchema<

@@ -3,7 +3,7 @@ import { cnMerge } from "@/lib/utils/cn";
 
 type NavLinkProps = React.ComponentProps<typeof Link>;
 
-function NavLink(props: NavLinkProps) {
+export function NavLink(props: NavLinkProps) {
 	return <Link {...props} />;
 }
 

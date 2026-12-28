@@ -22,7 +22,9 @@ const callApi = createFetchClient({
 await callApi("/users", { meta: { requestId: "req-1" } });
 ```
 
-The helper returns `undefined`; it registers a type, not default metadata. A plain base `meta` object supplies runtime values without registering its inferred shape.
+`metaHelper` only checks types. It doesn't send any `meta` by itself.
+
+A plain object does the opposite. It's sent with every request that doesn't pass its own `meta`, but TypeScript lets a request pass any `meta` at all.
 
 ### Plugin Context
 
@@ -181,10 +183,10 @@ const apiSchema = defineSchema(
 );
 
 // The routes, without the fallback one
-export type ApiRoutes = InferAllMainRoutes<typeof apiSchema.routes>;
+export type ApiRoutes = InferAllMainRoutes<typeof apiSchema>;
 
 // Every route key, such as "@get/users/:id"
-export type ApiRouteKeys = InferAllMainRouteKeys<typeof apiSchema.routes, typeof apiSchema.config>;
+export type ApiRouteKeys = InferAllMainRouteKeys<typeof apiSchema>;
 ```
 
 ## Plugin Types

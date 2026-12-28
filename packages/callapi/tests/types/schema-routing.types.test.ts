@@ -1,6 +1,13 @@
 import { expectTypeOf, test } from "vitest";
 import { z } from "zod";
-import { createFetchClient, type CallApiResult, type InferParamsFromRoute } from "../../src";
+import {
+	createFetchClient,
+	type CallApiResult,
+	type InferAllMainRouteKeys,
+	type InferAllMainRoutes,
+	type InferInitURL,
+	type InferParamsFromRoute,
+} from "../../src";
 import type { StandardSchemaV1 } from "../../src/types/standard-schema";
 import { defineSchema } from "../../src/utils/external";
 
@@ -223,4 +230,20 @@ test("Schema types - head and options prefixes work as route keys", () => {
 	expectTypeOf(headRequest).toBeFunction();
 	expectTypeOf(optionsRequest).toBeFunction();
 	expectTypeOf(undeclared).toBeFunction();
+});
+
+test("Schema types - Infer types take the defineSchema result", () => {
+	const apiSchema = defineSchema(
+		{ "@default": {}, "@get/users/:id": {}, "@post/users": {} },
+		{ prefix: "/api", strict: true }
+	);
+
+	expectTypeOf<keyof InferAllMainRoutes<typeof apiSchema>>().toEqualTypeOf<
+		"@get/users/:id" | "@post/users"
+	>();
+	expectTypeOf<InferAllMainRouteKeys<typeof apiSchema>>().toEqualTypeOf<
+		"@get/api/users/:id" | "@post/api/users"
+	>();
+	expectTypeOf<InferInitURL<typeof apiSchema>>().toEqualTypeOf<InferAllMainRouteKeys<typeof apiSchema>>();
+	expectTypeOf(apiSchema).toBeObject();
 });

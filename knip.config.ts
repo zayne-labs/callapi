@@ -12,12 +12,19 @@ export default zayne({
 				// == Read by `<auto-type-table path="../../lib/callapi-options.ts" />` in the MDX docs, not imported
 				entry: ["lib/callapi-options.ts"],
 
-				// == Fumadocs asks for `@base-ui/react` alongside the `fumadocs-ui` -> `@fumadocs/base-ui` alias.
-				// == Netlify installs its own plugin
-				ignoreDependencies: ["@base-ui/react", "@netlify/plugin-nextjs"],
+				// == `IconBox` is kept for later use, though nothing imports it yet
+				ignore: ["components/common/IconBox.tsx"],
 
-				// == `fumadocs-mdx/macro` reads the exported `docs` collection
-				ignoreIssues: { "lib/source/index.ts": ["exports"] },
+				// == Fumadocs asks for `@base-ui/react` alongside the `fumadocs-ui` -> `@fumadocs/base-ui` alias.
+				// == Netlify installs its own plugin. `@iconify/react` backs `IconBox`, which is kept for later use
+				ignoreDependencies: ["@base-ui/react", "@iconify/react", "@netlify/plugin-nextjs"],
+
+				ignoreIssues: {
+					// == `NavLinkEphemeral` is kept for later use, though nothing imports it yet
+					"components/common/NavLink.tsx": ["exports"],
+					// == `fumadocs-mdx/macro` reads the exported `docs` collection
+					"lib/source/index.ts": ["exports"],
+				},
 
 				// == Knip's default project files (plus the .mdx/.css its compilers read), minus the Next.js build output.
 				// == A trailing `!` limits a pattern to production mode, so the `.next` negation has none to apply in both modes

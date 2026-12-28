@@ -1,4 +1,3 @@
-import { Link } from "fumadocs-core/link";
 import { PathUtils } from "fumadocs-core/source";
 import * as Twoslash from "fumadocs-twoslash/ui";
 import {
@@ -9,6 +8,7 @@ import {
 	PageLastUpdate,
 } from "fumadocs-ui/layouts/spacious/page";
 import type { Metadata } from "next";
+import { AIToolCard } from "@/components/ai/ai-tool-card";
 import {
 	MarkdownCopyButton,
 	MarkdownURLCopyButton,
@@ -17,6 +17,7 @@ import {
 import { DocsNotFound } from "@/components/common/DocsNotFound";
 import { EditOnGithub } from "@/components/common/EditOnGithub";
 import { getMDXComponents } from "@/components/common/MdxComponents";
+import { NavLink } from "@/components/common/NavLink";
 import { HoverCard } from "@/components/ui";
 import { repoName, repoOwner } from "@/lib/github";
 import { createMetadata, defaultDescription, defaultDocsTitle, getPageImage } from "@/lib/metadata";
@@ -42,6 +43,7 @@ async function Page({ params }: PageProps<"/docs/[[...slug]]">) {
 		<DocsPage
 			toc={toc}
 			tableOfContent={{
+				footer: <AIToolCard />,
 				style: "clerk",
 			}}
 			full={page.data.full}
@@ -68,9 +70,9 @@ async function Page({ params }: PageProps<"/docs/[[...slug]]">) {
 
 							if (!foundPage) {
 								return (
-									<Link href={href} {...restOfProps}>
+									<NavLink href={href} {...restOfProps}>
 										{children}
-									</Link>
+									</NavLink>
 								);
 							}
 

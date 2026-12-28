@@ -1,5 +1,5 @@
-import { Link } from "fumadocs-core/link";
 import type { Metadata } from "next";
+import { NavLink } from "@/components/common/NavLink";
 import { createMetadata } from "@/lib/metadata";
 import { getBlogPosts } from "@/lib/source";
 import { formatDate } from "@/lib/utils/date";
@@ -26,7 +26,7 @@ function BlogPage() {
 			<ul className="flex flex-col gap-4">
 				{posts.map((post) => (
 					<li key={post.url}>
-						<Link
+						<NavLink
 							href={post.url}
 							className="flex flex-col gap-2 rounded-xl border bg-fd-card p-6 transition-colors
 								hover:bg-fd-accent"
@@ -39,7 +39,7 @@ function BlogPage() {
 							</time>
 							<h2 className="text-xl font-medium">{post.data.title}</h2>
 							<p className="text-fd-muted-foreground">{post.data.description}</p>
-						</Link>
+						</NavLink>
 					</li>
 				))}
 			</ul>

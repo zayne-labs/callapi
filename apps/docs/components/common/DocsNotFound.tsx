@@ -1,5 +1,5 @@
-import { Link } from "fumadocs-core/link";
 import { source } from "@/lib/source";
+import { NavLink } from "./NavLink";
 
 function getSuggestions(slug: string[]) {
 	const query = slug
@@ -48,19 +48,19 @@ export function DocsNotFound({ slug }: { slug: string[] }) {
 				<div className="flex flex-col gap-2">
 					<p className="text-sm text-fd-muted-foreground">Maybe you were looking for:</p>
 					{suggestions.map((page) => (
-						<Link
+						<NavLink
 							key={page.url}
 							href={page.url}
 							className="text-fd-primary underline underline-offset-4"
 						>
 							{page.data.title}
-						</Link>
+						</NavLink>
 					))}
 				</div>
 			:	null}
-			<Link href="/docs" className="text-sm text-fd-primary underline underline-offset-4">
+			<NavLink href="/docs" className="text-sm text-fd-primary underline underline-offset-4">
 				Return to documentation
-			</Link>
+			</NavLink>
 		</section>
 	);
 }

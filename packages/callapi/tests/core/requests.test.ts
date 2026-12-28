@@ -133,6 +133,15 @@ test("Basic Requests - callTestApi handles different method prefixes correctly",
 	}
 });
 
+test("Basic Requests - callTestApi leaves out headers set to undefined", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	await callTestApi("https://api.example.com/users", { headers: { "X-Gone": undefined, "X-Here": "1" } });
+
+	expect(getHeadersFromCall(mockFetch)).toEqual({ "X-Here": "1" });
+});
+
 test("Basic Requests - callTestApi leaves unknown method prefixes in the URL", async () => {
 	using mockFetch = createFetchMock();
 	mockFetchSuccess(mockUser);

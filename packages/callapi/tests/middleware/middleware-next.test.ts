@@ -48,7 +48,7 @@ test("next({ fetch }) swaps fetch without skipping inner middleware", async () =
 	expect(order).toEqual(["base", "override"]);
 });
 
-test("next({ init }) merges over the current init", async () => {
+test("next({ init }) merges over the current init, and headers replace the current ones", async () => {
 	using mockFetch = createFetchMock();
 	mockFetchSuccess(mockUser);
 
@@ -57,12 +57,52 @@ test("next({ init }) merges over the current init", async () => {
 		middlewares: [(ctx) => ctx.next({ init: { headers: { "X-Test": "1" } } })],
 	});
 
-	await client("/users", { body: { name: "John" }, method: "POST" });
+	await client("/users", { auth: "my-token", body: { name: "John" }, method: "POST" });
 
 	expect(mockFetch).toHaveBeenCalledWith(
 		"https://api.example.com/users",
 		expect.objectContaining({ headers: { "X-Test": "1" }, method: "POST" })
 	);
+});
+
+test("next({ init }) passes the current headers to a headers function", async () => {
+	using mockFetch = createFetchMock();
+	mockFetchSuccess(mockUser);
+
+	const client = createFetchClient({
+		baseURL: "https://api.example.com",
+		middlewares: [
+			(ctx) => ctx.next({ init: { headers: new Headers({ "X-Trace": "1" }) } }),
+			(ctx) =>
+				ctx.next({
+					init: { headers: ({ currentHeaders }) => ({ ...currentHeaders, "X-Test": "1" }) },
+				}),
+		],
+	});
+
+	await client("/users", { auth: "my-token" });
+
+	expect(mockFetch.mock.calls[0]?.[1]?.headers).toEqual({ "X-Test": "1", "x-trace": "1" });
+
+	mockFetchSuccess(mockUser);
+
+	await client("/users", {
+		auth: "my-token",
+		headers: { "X-Keep": "1" },
+		middlewares: [
+			(ctx) =>
+				ctx.next({
+					init: {
+						headers: ({ currentHeaders }) => {
+							const { Authorization: ignoredAuthorization, ...otherHeaders } = currentHeaders;
+							return { ...otherHeaders, "X-Test": "1" };
+						},
+					},
+				}),
+		],
+	});
+
+	expect(mockFetch.mock.calls[1]?.[1]?.headers).toEqual({ "X-Keep": "1", "X-Test": "1" });
 });
 
 const baseURL = "https://api.example.com";

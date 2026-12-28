@@ -7,7 +7,9 @@ export const objectifyHeaders = (headers: CallApiRequestOptions["headers"]) => {
 	}
 
 	if (isPlainObject(headers)) {
-		return headers as Record<string, string>;
+		const definedHeaderEntries = Object.entries(headers).filter(([, value]) => value !== undefined);
+
+		return Object.fromEntries(definedHeaderEntries) as Record<string, string>;
 	}
 
 	return Object.fromEntries(headers);

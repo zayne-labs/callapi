@@ -4,6 +4,7 @@ import type { ErrorContext } from "../hooks";
 import type { ResultModeType } from "../result";
 import type { AllowedQueryParamValues, AtSymbol, InitURLOrURLObject, Params, Query } from "../url";
 import type {
+	BaseCallApiSchemaAndConfig,
 	BaseCallApiSchemaRoutes,
 	CallApiSchema,
 	CallApiSchemaConfig,
@@ -60,22 +61,18 @@ export type ApplySchemaConfiguration<
 	TSchemaRouteKeys extends string,
 > = ApplyStrictConfig<TSchemaConfig, ApplyURLBasedConfig<TSchemaConfig, TSchemaRouteKeys>>;
 
-export type InferAllMainRoutes<TBaseSchemaRoutes extends BaseCallApiSchemaRoutes> = Omit<
-	TBaseSchemaRoutes,
+export type InferAllMainRoutes<TSchema extends BaseCallApiSchemaAndConfig> = Omit<
+	TSchema["routes"],
 	FallBackRouteSchemaKey
 >;
 
-export type InferAllMainRouteKeys<
-	TBaseSchemaRoutes extends BaseCallApiSchemaRoutes,
-	TSchemaConfig extends CallApiSchemaConfig,
-> = ApplySchemaConfiguration<TSchemaConfig, Extract<keyof InferAllMainRoutes<TBaseSchemaRoutes>, string>>;
+export type InferAllMainRouteKeys<TSchema extends BaseCallApiSchemaAndConfig> = ApplySchemaConfiguration<
+	NonNullable<TSchema["config"]>,
+	Extract<keyof InferAllMainRoutes<TSchema>, string>
+>;
 
-export type InferInitURL<
-	TBaseSchemaRoutes extends BaseCallApiSchemaRoutes,
-	TSchemaConfig extends CallApiSchemaConfig,
-> =
-	keyof TBaseSchemaRoutes extends never ? InitURLOrURLObject
-	:	InferAllMainRouteKeys<TBaseSchemaRoutes, TSchemaConfig>;
+export type InferInitURL<TSchema extends BaseCallApiSchemaAndConfig> =
+	keyof TSchema["routes"] extends never ? InitURLOrURLObject : InferAllMainRouteKeys<TSchema>;
 
 export type GetCurrentRouteSchemaKey<TSchemaConfig extends CallApiSchemaConfig, TPath> =
 	TPath extends URL ? string
@@ -169,13 +166,13 @@ export type InferHeadersOption<TSchema extends CallApiSchema> = {
 	headers?:
 		| InferSchemaOutput<TSchema["headers"], HeadersOption>
 		| ((context: {
-				baseHeaders: Extract<HeadersOption, Record<string, unknown>>;
+				baseHeaders: Record<string, string>;
 		  }) => InferSchemaOutput<TSchema["headers"], HeadersOption>);
 };
 
 export type InferRequestOptions<
 	TSchema extends CallApiSchema,
-	TInitURL extends InferInitURL<BaseCallApiSchemaRoutes, CallApiSchemaConfig>,
+	TInitURL extends InferInitURL<BaseCallApiSchemaAndConfig>,
 	TBody = InferSchemaOutput<TSchema["body"], Body>,
 > = InferBodyOption<TSchema, TBody> & InferHeadersOption<TSchema> & InferMethodOption<TSchema, TInitURL>;
 

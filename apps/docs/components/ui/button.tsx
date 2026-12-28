@@ -3,7 +3,7 @@
 import type { InferProps } from "@zayne-labs/toolkit-react/utils";
 import type { Prettify } from "@zayne-labs/toolkit-type-helpers";
 import { tv, type VariantProps } from "tailwind-variants";
-import { Slot } from "@/components/common";
+import { Slot } from "@/components/common/slot";
 import { cnMerge } from "@/lib/utils/cn";
 
 export const buttonVariants = tv({

@@ -155,7 +155,7 @@ Same as `toQueryString`, but returns a `URLSearchParams` object.
 
 ### objectifyHeaders
 
-Turns any headers value into a plain object:
+Turns any headers value into a plain object. Headers set to `undefined` are left out:
 
 ```ts twoslash title="headers.ts"
 import { objectifyHeaders } from "@zayne-labs/callapi/utils";

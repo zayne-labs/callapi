@@ -5,8 +5,6 @@ import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import type { DocsLayoutProps } from "fumadocs-ui/layouts/spacious";
 import { NewspaperIcon, TagIcon } from "lucide-react";
 import { z } from "zod";
-import { IconBox, NavLinkEphemeral } from "@/components/common";
-import { Button } from "@/components/ui/button";
 import { source } from "@/lib/source";
 import logo from "@/public/logo.png";
 import { packageName, packageScope, repoName, repoOwner } from "./github";
@@ -73,20 +71,6 @@ export const getDocsOptions = () => {
 				icon: <NewspaperIcon />,
 				text: "Blog",
 				url: "/blog",
-			},
-
-			{
-				children: (
-					<NavLinkEphemeral href="/llms-full.txt">
-						<Button theme="link" className="text-xs">
-							<span className="size-4.5">
-								<IconBox icon="material-symbols:robot-2-outline-rounded" className="size-full" />
-							</span>
-							LLMs.txt
-						</Button>
-					</NavLinkEphemeral>
-				),
-				type: "custom",
 			},
 
 			{

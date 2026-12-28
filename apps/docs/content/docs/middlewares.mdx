@@ -73,7 +73,7 @@ await callApi("/users", {
 | `input` | Replaces the URL                                                                                              |
 | `fetch` | Sends this request with a different fetch function. If several middlewares set one, the first one listed wins |
 
-Setting `headers` replaces all of them. To add one, copy the current headers first:
+An object for `headers` replaces all of them, including `Authorization` and `Content-Type`. To keep them, pass a function. It gets the current headers, and what it returns is sent:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -81,15 +81,20 @@ import { callApi } from "@zayne-labs/callapi";
 await callApi("/users", {
 	middlewares: [
 		(ctx) => {
-			const headers = new Headers(ctx.init?.headers);
-
-			headers.set("X-Request-Id", crypto.randomUUID());
-
-			return ctx.next({ init: { headers } });
+			return ctx.next({
+				init: {
+					headers: ({ currentHeaders }) => ({
+						...currentHeaders,
+						"X-Request-Id": crypto.randomUUID(),
+					}),
+				},
+			});
 		},
 	],
 });
 ```
+
+`ctx.request` is the request as CallApi prepared it, and middlewares don't change it, so hooks such as `onResponse` see it that way too. Use `ctx.init` to see the fetch options with the changes of the middlewares before this one.
 
 ### Changing the response
 
@@ -115,7 +120,7 @@ const { data } = await callApi("/users/search", {
 
 ### Skipping the request
 
-Return a `Response` without calling `next()`, and the request is never sent:
+Return a `Response` without calling `next()`, and the request is never sent. A response body can only be read once, so return a new `Response` each time. If you keep one, such as in a cache, return `response.clone()`:
 
 ```ts twoslash title="api.ts"
 import { callApi } from "@zayne-labs/callapi";
@@ -257,14 +262,14 @@ To let requests configure a middleware, such as with an `onTiming` option, put i
 
 ## What a Middleware Receives
 
-| Property                  | Description                                                        |
-| ------------------------- | ------------------------------------------------------------------ |
-| `next`                    | Runs the next middleware, or sends the request                     |
-| `input`                   | The URL about to be requested                                      |
-| `init`                    | The fetch options about to be used, such as `method` and `headers` |
-| `options`                 | The CallApi options for this request, including your own           |
-| `request`                 | The fetch options CallApi prepared, before any middleware changes  |
-| `config` and `baseConfig` | What was passed to this request, and to `createFetchClient`        |
+| Property                  | Description                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `next`                    | Runs the next middleware, or sends the request                                 |
+| `input`                   | The URL about to be requested                                                  |
+| `init`                    | The fetch options about to be used, including changes from earlier middlewares |
+| `options`                 | The CallApi options for this request, including your own                       |
+| `request`                 | The fetch options CallApi prepared, before any middleware changes              |
+| `config` and `baseConfig` | What was passed to this request, and to `createFetchClient`                    |
 
 To type a middleware yourself, see [Middleware Types](/docs/utilities/type-helpers#middleware-types).
 

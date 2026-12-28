@@ -42,6 +42,10 @@ test("Header utils - objectifyHeaders converts Headers instance or arrays to pla
 	expect(objectifyHeaders([["X-A", "B"]])).toEqual({ "X-A": "B" });
 });
 
+test("Header utils - objectifyHeaders leaves out headers set to undefined", () => {
+	expect(objectifyHeaders({ "X-Gone": undefined, "X-Here": "1" })).toEqual({ "X-Here": "1" });
+});
+
 test("Header utils - getHeaders merges auth, body, and custom headers", () => {
 	const result = getHeaders({
 		auth: { type: "Bearer", value: "token" },

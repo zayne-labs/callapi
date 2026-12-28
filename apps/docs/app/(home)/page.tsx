@@ -1,6 +1,6 @@
 "use client";
 
-import { Link } from "fumadocs-core/link";
+import { NavLink } from "@/components/common/NavLink";
 import { Ripple } from "@/components/common/Ripple";
 import { DocsIcon, GitHubIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -22,17 +22,17 @@ export default function HomePage() {
 
 				<div className="flex items-center gap-4">
 					<Button className="flex gap-2" size="home-default" asChild={true}>
-						<Link href="/docs">
+						<NavLink href="/docs">
 							<DocsIcon />
 							Docs
-						</Link>
+						</NavLink>
 					</Button>
 
 					<Button className="flex gap-2" theme="secondary" size="home-default" asChild={true}>
-						<Link href="https://github.com/zayne-labs/callapi">
+						<NavLink href="https://github.com/zayne-labs/callapi">
 							<GitHubIcon />
 							Github
-						</Link>
+						</NavLink>
 					</Button>
 				</div>
 			</div>
